@@ -16,7 +16,7 @@ offered**, so WordPress moves to **MySQL 8**, which it fully supports
 
 **How this project will implement it**
 
-| Setting | Dev value | Prod value (Phase 3) | Why |
+| Setting | Dev value | Prod value (Phase 2) | Why |
 |---|---|---|---|
 | Edition | Enterprise | Enterprise | Enterprise Plus is for high-end workloads |
 | Tier | `db-f1-micro` (shared core) | `db-custom-1-3840` | Shared core is the cheapest option and has no SLA, which is fine for dev |
@@ -34,8 +34,11 @@ offered**, so WordPress moves to **MySQL 8**, which it fully supports
 2. **The Cloud SQL Auth Proxy / built-in connector** (`/cloudsql/<connection-name>`
    Unix socket), which handles TLS and IAM automatically.
 
+GKE Pods (Phase 3) use the first option too. They get their own `wordpress_gke` database
+and user on the same instance, so the two platforms never write to the same tables.
+
 **Recovery objectives (to verify in the runbook):** RPO ≈ seconds with PITR,
-RTO ≈ the time to restore to a new instance, measured during the Phase 3 restore test.
+RTO ≈ the time to restore to a new instance, measured during the Phase 2 restore test.
 
 **What replaces the MariaDB entrypoint?** The bootstrap SQL (create database, create
 user, grant privileges) becomes Terraform resources (`google_sql_database`,
@@ -66,6 +69,7 @@ trade storage price against access price.
 | `<project>-tfstate` | Terraform state | Versioning, public access prevention, deployer-only IAM |
 | `<project>-uploads` | WordPress media | Versioning, soft delete, public access prevention, `sa-wordpress` = `objectUser` |
 | `<project>-portfolio` | Static site behind the CDN | Public read (intentional), `Cache-Control` metadata |
+| `<project>-uploads-gke` (Phase 3) | Copy of the media for the GKE deployment | Same settings, destroyed with the cluster |
 | `<project>-migration` | One-time dump transfer | Lifecycle rule: delete after 7 days |
 
 This also covers what the **FTP server** used to do: getting files in and out of the
@@ -108,9 +112,8 @@ WordPress works without an object cache. The plan:
 
 | Data | Backup mechanism | Restore test |
 |---|---|---|
-| Database | Cloud SQL automated backups + PITR | Restore to a scratch instance and compare row counts (scheduled in Phase 3) |
+| Database | Cloud SQL automated backups + PITR | Restore to a scratch instance and compare row counts (scheduled in Phase 2) |
 | Uploads | Object versioning + soft delete | Delete an object, then restore it |
-| Phase 1 data disk | Snapshot schedule | Create a disk from a snapshot, attach it, verify |
 | Infrastructure | Terraform code in git + versioned state | `make destroy && make apply` |
 | Secrets | Secret Manager versions | Disable the current version, re-enable the previous one |
 

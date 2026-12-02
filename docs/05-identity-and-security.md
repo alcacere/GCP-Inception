@@ -32,7 +32,7 @@ narrowest resource possible (a single secret, not the project).
 ## Service accounts: one per workload
 
 **What it is.** A service account is an identity for software. A workload *attached*
-to a service account (a VM, a Cloud Run service) gets short-lived tokens from the
+to a service account (a Cloud Run service, a build) gets short-lived tokens from the
 metadata server automatically, so **no key file is needed**.
 
 **How this project will implement it**
@@ -40,12 +40,12 @@ metadata server automatically, so **no key file is needed**.
 | Service account | Used by | Roles (scope) |
 |---|---|---|
 | `sa-wordpress` | Cloud Run `wordpress` | `cloudsql.client` (project), `secretmanager.secretAccessor` (on each of its secrets only), `storage.objectUser` (uploads bucket only), `logging.logWriter`, `monitoring.metricWriter` |
-| `sa-grafana` | Cloud Run `grafana` (and the Phase 1 Grafana container, through `sa-host`) | `monitoring.viewer`, `logging.viewer` (project). Read-only: it can't change anything it displays |
-| `sa-host` | Phase 1 VM | `secretmanager.secretAccessor` (its secrets), `logging.logWriter`, `monitoring.metricWriter`, `monitoring.viewer` (for Grafana) |
-| `sa-deployer` | Terraform in CI | Admin roles for the managed products, `iam.serviceAccountUser` on the workload SAs only. Never `owner` |
-| `sa-ci-push` | Image build job | `artifactregistry.writer` on the repository only |
+| GKE `wordpress` Pods (Phase 3) | Kubernetes service account, through Workload Identity Federation for GKE | `secretmanager.secretAccessor` (its secrets), `storage.objectUser` (its uploads bucket) |
+| `sa-build-plan` | Cloud Build, pull requests | Read-only roles for `terraform plan`, read on the state bucket, `logging.logWriter`. **No access to secret values** |
+| `sa-build-deploy` | Cloud Build, `main` only | Admin roles for the managed products, `artifactregistry.writer`, `iam.serviceAccountUser` on the workload SAs only. Never `owner` |
+| `sa-clouddeploy` | Cloud Deploy (Phase 3) | `clouddeploy.jobRunner`, `container.developer` |
 
-Default compute service accounts (which get `Editor` automatically) are **never
+The Compute Engine default service account (which can hold `Editor`) is **never
 used**. Each workload names its own service account explicitly.
 
 **References**
@@ -54,29 +54,42 @@ used**. Each workload names its own service account explicitly.
 
 ---
 
-## Workload Identity Federation (keyless CI)
+## Build identities (keyless delivery)
 
-**What it is.** GitHub Actions can issue an **OIDC token** describing the job
-(repository, branch, workflow). WIF lets GCP **trust that token** and exchange it for
-a short-lived GCP token that impersonates a service account. No JSON key ever exists,
-so there is nothing to leak and nothing to rotate.
+**What it is.** Cloud Build runs inside the project as a service account, so it gets
+short-lived tokens the same way Cloud Run does. No key exists, and GCP doesn't have to
+trust an outside identity provider.
 
 ```
-GitHub Actions job ──OIDC token──► STS (WIF provider: attribute condition
-                                    assertion.repository == "<owner>/inception-gcp")
-                                  ──► short-lived token for sa-deployer ──► Terraform / gcloud
+GitHub ──event──► Cloud Build GitHub App ──► trigger
+                                              ├── pull request → sa-build-plan    (read-only)
+                                              └── main         → sa-build-deploy  (can change things)
 ```
 
-**The important part is the attribute condition.** Without it, *any* GitHub repository
-could impersonate the account. The condition pins the repository, and the deploy
-workflow can additionally be pinned to `refs/heads/main`.
+**The important part is which account a trigger uses.** In new projects, Cloud Build
+falls back to the Compute Engine default service account. Every trigger here names its
+own, and the pull-request account is read-only because a pull request can change the
+build file it runs.
 
-See [ADR 0006](adr/0006-keyless-ci-with-wif.md).
+See [ADR 0010](adr/0010-cloud-build-for-delivery.md). The earlier design, GitHub Actions
+with Workload Identity Federation, is in [ADR 0006](adr/0006-keyless-ci-with-wif.md).
 
 **References**
-- Workload Identity Federation: <https://cloud.google.com/iam/docs/workload-identity-federation>
-- With deployment pipelines: <https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines>
-- `google-github-actions/auth`: <https://github.com/google-github-actions/auth>
+- User-specified build service accounts: <https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts>
+- Default build service account change: <https://docs.cloud.google.com/build/docs/cloud-build-service-account-updates>
+
+---
+
+## Workload Identity Federation for GKE (Phase 3)
+
+**What it is.** Lets a **Kubernetes service account** be used directly in IAM policies,
+so Pods call Google APIs without keys. It is always on in Autopilot clusters.
+
+**How this project will implement it.** Each namespace has its own Kubernetes service
+account with access to only its own secrets and uploads bucket.
+
+**References**
+- Workload Identity Federation for GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity>
 
 ---
 
@@ -92,7 +105,7 @@ secret.
 | Original | GCP |
 |---|---|
 | `secrets/db_password.txt` generated by `generate-secrets.sh` | Secret `db-password`, version added once by `tools/seed-secrets.sh` |
-| `secrets:` in compose → `/run/secrets/db_password` | Phase 1: the startup script writes it to a tmpfs. Phase 2: Cloud Run **secret volume mount** at the same kind of path |
+| `secrets:` in compose → `/run/secrets/db_password` | Cloud Run **secret volume mount**, and the Secret Manager add-on on GKE: still a file at the same kind of path |
 | Rotation = edit the file + restart | Add a new version → Cloud Run uses `latest` or a pinned version → new revision |
 
 **Keeping secret values out of Terraform.** Terraform creates the secret *resource*
@@ -109,31 +122,22 @@ the seeding script, not in Terraform.
 - Secret Manager overview: <https://cloud.google.com/secret-manager/docs/overview>
 - Best practices: <https://cloud.google.com/secret-manager/docs/best-practices>
 - Cloud Run secrets: <https://cloud.google.com/run/docs/configuring/services/secrets>
+- Secret Manager add-on for GKE: <https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component>
 
 ---
 
-## Identity-Aware Proxy (IAP)
+## Identity-Aware Proxy (IAP, optional)
 
-**What it is.** IAP puts an identity check in front of an application or a TCP port.
-Access depends on *who you are* (IAM role `iap.httpsResourceAccessor` or
-`iap.tunnelResourceAccessor`), not on *where you connect from*. This is Google's
-implementation of the zero-trust model (BeyondCorp).
+**What it is.** IAP puts an identity check in front of an application. Access depends on
+*who you are* (the IAM role `iap.httpsResourceAccessor`), not on *where you connect
+from*. This is Google's implementation of the zero-trust model (BeyondCorp).
 
-**How this project will implement it**
-- **Phase 1 SSH.** The VM has no firewall rule for public SSH. Only the IAP range
-  `35.235.240.0/20` may reach port 22, and only my user has the tunnel role:
-  `gcloud compute ssh inception-host --tunnel-through-iap`.
-- **Grafana (Phase 1).** Port 3000 is never published. It is opened with
-  `gcloud compute start-iap-tunnel inception-host 3000 --local-host-port=localhost:3000`.
-- **Grafana (Phase 2).** The `/grafana/*` backend service has IAP on. Grafana trusts the
-  signed IAP header (JWT) as the login, so there is no Grafana password to leak
-  ([11](11-observability.md)).
-- **Adminer (optional, Phase 2).** If kept, it sits behind the load balancer with IAP
-  turned on for that backend, so only my Google identity can open it.
+**How this project will implement it.** The platform has no SSH hosts and no self-hosted
+admin tools, so IAP isn't needed by default. If Adminer is added as an exercise, it sits
+behind the load balancer with IAP on, so only my Google identity can open it.
 
 **References**
 - IAP overview: <https://cloud.google.com/iap/docs/concepts-overview>
-- TCP forwarding: <https://cloud.google.com/iap/docs/using-tcp-forwarding>
 
 ---
 
@@ -141,7 +145,6 @@ implementation of the zero-trust model (BeyondCorp).
 
 - **Cloud Audit Logs**: Admin Activity logs are always on and free. Data Access logs
   for Secret Manager will be enabled, so every secret read is recorded.
-- **Shielded VM + OS Login** on the Phase 1 host.
 - **Uniform bucket-level access + public access prevention** on every bucket except
   the portfolio bucket, whose public read is intentional and documented.
 - **Organization policies** (for example "no service account key creation", "no

@@ -12,8 +12,8 @@ Cloud Platform. It is built as a cloud engineering portfolio project.*
 ```
 Original Inception (local)                 Inception on GCP (target)
 ──────────────────────────                 ─────────────────────────
-Packer + Vagrant + VirtualBox      ──►     Terraform (+ Packer for the Phase 1 image)
-Docker Compose on one VM           ──►     Compute Engine (Phase 1) → Cloud Run (Phase 2)
+Packer + Vagrant + VirtualBox      ──►     Terraform (no VMs to build or patch)
+Docker Compose on one VM           ──►     Cloud Run, then the same images on GKE Autopilot
 NGINX + private CA                 ──►     External Application LB + Google-managed TLS
                                            + Cloud Armor (NGINX kept as a sidecar)
 MariaDB container                  ──►     Cloud SQL for MySQL (private IP only)
@@ -21,9 +21,10 @@ Redis container                    ──►     Memorystore (optional, cost-gat
 Docker secrets (files)             ──►     Secret Manager (still mounted as files)
 vsftpd                             ──►     Cloud Storage (removed as a service, see ADR 0005)
 Static site (darkhttpd)            ──►     Cloud Storage bucket + Cloud CDN
-Prometheus + Blackbox              ──►     Grafana (Cloud Run, behind IAP) on top of Cloud
-                                           Monitoring: uptime checks, alerts, SLOs
-make                               ──►     make + GitHub Actions (keyless via WIF)
+Prometheus + Blackbox              ──►     Cloud Monitoring + Cloud Logging: uptime checks,
+                                           alerts, SLOs, dashboards as code
+make                               ──►     make + Cloud Build + Cloud Deploy
+                                           (GitHub Actions for linting only)
 ```
 
 The original project proved I could build each layer by hand. This one shows I can
@@ -46,12 +47,14 @@ identity, networking, automation, observability and cost**.
 The Makefile stays the single entry point, as in the original project:
 
 ```sh
-make bootstrap   # one-time: project APIs, Terraform state bucket, CI identity
+make bootstrap   # one-time: project APIs, Terraform state bucket, build identities
 make plan        # terraform plan for the selected environment
 make apply       # terraform apply
 make build       # build images locally
 make push        # push images to Artifact Registry
 make deploy      # deploy the images by digest
 make smoke       # run the end-to-end verification checks
+make gke-up      # create the GKE cluster for a work or demo session (Phase 3)
+make gke-down    # destroy the cluster and its load balancer
 make destroy     # tear everything down (the cost safety net)
 ```

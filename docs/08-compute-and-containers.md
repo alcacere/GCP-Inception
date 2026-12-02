@@ -28,37 +28,7 @@ and IAM-controlled.
 
 ---
 
-## Compute Engine (Phase 1)
-
-**What it is.** IaaS virtual machines. You choose the machine type, the boot image,
-disks and network, and you are responsible for everything inside the guest OS.
-
-**How this project will implement it**
-
-| Setting | Value | Why |
-|---|---|---|
-| Machine type | `e2-small` or `e2-medium` | Nine containers don't fit in an `e2-micro` (1 GB RAM). Measure, then right-size |
-| Boot image | `family/inception-host` (Packer) | Golden image, the same idea as the original |
-| Data disk | Separate persistent disk mounted at `/data` | Data survives VM recreation, and snapshots are disk-level |
-| Snapshot schedule | Daily, 7-day retention | A cheap, crash-consistent backup |
-| Service account | `sa-host` | Never the default compute SA |
-| Shielded VM, OS Login | On | Boot integrity, IAM-managed SSH |
-| Startup script | Fetch secrets → tmpfs, `make up` | The cloud version of `vagrant up` + `make` |
-| Agent | Ops Agent | Logs and host metrics into Cloud Monitoring |
-
-**Spot VMs** (much cheaper, can be stopped at any time) are a good fit for a dev or
-demo host. The trade-off is documented, but not used for anything that must stay up.
-
-**References**
-- Compute Engine overview: <https://cloud.google.com/compute/docs/overview>
-- Machine families: <https://cloud.google.com/compute/docs/machine-resource>
-- Snapshot schedules: <https://cloud.google.com/compute/docs/disks/scheduled-snapshots>
-- Ops Agent: <https://cloud.google.com/stackdriver/docs/solutions/agents/ops-agent>
-- Spot VMs: <https://cloud.google.com/compute/docs/instances/spot>
-
----
-
-## Cloud Run (Phase 2)
+## Cloud Run (Phase 1, the main runtime)
 
 **What it is.** A managed platform that runs containers on request. It scales from
 zero to N instances, you pay for usage, and there are no servers to patch. A
@@ -114,32 +84,68 @@ boost on, ingress `internal-and-cloud-load-balancing`.
 
 ---
 
-## GKE Autopilot (Phase 4, stretch)
+## GKE Autopilot (Phase 3, the second runtime)
 
-**What it is.** Managed Kubernetes where Google also manages the nodes, and you pay per
-pod resource request. The original roadmap already listed "port to Kubernetes (Helm
-chart)". This is where that happens, with the same images.
+**What it is.** Managed Kubernetes where Google also manages the nodes. You deploy Pods
+and pay for the CPU and memory they request.
 
-**Why it isn't the main target.** For one small web application, Kubernetes adds
-cost and operational complexity that Cloud Run doesn't. Explaining *why not* is a
-valuable interview answer in itself.
+**Why here.** Kubernetes is the container skill that carries over to other clouds and
+on-premises. Running the **same images** on both platforms also gives an honest
+comparison. Cloud Run stays the main runtime, because one small site doesn't need a
+cluster ([ADR 0011](adr/0011-gke-autopilot-as-second-runtime.md)).
+
+**From Compose to Kubernetes.** Most of what Inception taught has a direct equivalent:
+
+| Docker Compose (original) | Cloud Run | GKE |
+|---|---|---|
+| Service | Service + revision | Deployment + Service |
+| NGINX and PHP-FPM containers | Ingress container + sidecar | Two containers in one Pod, talking over `localhost` |
+| `healthcheck` | Startup and liveness probes | Startup, readiness and liveness probes |
+| `depends_on: service_healthy` | Container dependency | Readiness probe: no traffic until ready |
+| `restart: unless-stopped` | Automatic | Deployment controller |
+| `secrets:` → `/run/secrets` | Secret volume mount | Secret Manager add-on (`SecretProviderClass`), also files |
+| Named volume for uploads | Cloud Storage volume mount | Cloud Storage FUSE CSI driver |
+| Bridge network | Nothing exposed but the ingress container | NetworkPolicy |
+| `ports: 443` on NGINX | Load balancer | Gateway API (creates a load balancer) |
+
+**How this project will implement it**
+
+| Concern | Decision |
+|---|---|
+| Cluster | One Autopilot cluster in `infra/envs/gke`, with its own Terraform state. Private nodes, and Cloud NAT for outbound traffic |
+| Manifests | Kustomize: `k8s/base` plus `overlays/dev` and `overlays/prod` |
+| Identity | Workload Identity Federation for GKE: the Kubernetes service account gets IAM roles directly, with no keys |
+| Scaling | HPA on CPU, 2 to 4 replicas, and a PodDisruptionBudget of at least 1 available |
+| Entry point | Gateway on `gke.${DOMAIN}` with the same certificate, SSL policy and Cloud Armor rules |
+| Data | Same Cloud SQL instance, separate `wordpress_gke` database and uploads bucket. `WP_HOME` and `WP_SITEURL` come from the environment |
+| Delivery | Cloud Deploy ([10](10-ci-cd.md)) |
+| Lifetime | `make gke-up` before a session, `make gke-down` after it ([13](13-cost-management.md)) |
 
 **References**
 - Autopilot overview: <https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview>
+- Gateway API on GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api>
+- Workload Identity Federation for GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity>
+- Secret Manager add-on: <https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component>
+- Cloud Storage FUSE CSI driver: <https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/cloud-storage-fuse-csi-driver>
+- Kubernetes documentation: <https://kubernetes.io/docs/home/>
+- Kustomize: <https://kubectl.docs.kubernetes.io/references/kustomize/>
 
 ---
 
-## Comparison to fill in after Phases 1 and 2
+## Comparison to fill in after Phases 1 and 3
 
 This table is one of the project's deliverables. It is filled in with measured
 numbers, not guesses:
 
-| Metric | Original (local VM) | Phase 1 (GCE) | Phase 2 (Cloud Run) |
+| Metric | Original (local VM) | Cloud Run | GKE Autopilot |
 |---|---|---|---|
-| Monthly cost (idle / light traffic) | €0 (my laptop) | | |
+| Monthly cost, idle | €0 (my laptop) | | |
+| Monthly cost, light traffic | €0 (my laptop) | | |
 | Time from clone to working site | | | |
 | Time to deploy a code change | | | |
 | Time to roll back | | | |
-| Things I have to patch | Host OS, all images | Host OS, all images | Images only |
-| Cold-start latency | — | — | |
-| What happens when the host dies | Everything is down | Everything is down until recreated | Nothing (regional service) |
+| p95 latency under the same load test | | | |
+| Cold-start latency | — | | — (replicas always running) |
+| Things I have to patch | Host OS, all images | Images only | Images, plus cluster upgrade windows |
+| Lines of deployment config | | | |
+| What happens when an instance dies | Service is down until restarted | Replaced automatically | Replaced automatically, other replicas serve |

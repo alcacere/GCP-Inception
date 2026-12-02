@@ -1,27 +1,25 @@
-# 11 · Observability: Cloud Logging, Cloud Monitoring, SLOs, Grafana
+# 11 · Observability: Cloud Logging, Cloud Monitoring, SLOs, Dashboards
 
 ## Why it changes and what stays the same
 
 The original stack monitored itself **from the outside, like a user**: Blackbox
 Exporter probed HTTPS, TLS versions, certificate expiry and TCP ports, and Prometheus
-stored the results and evaluated alerts. That idea stays. The tools become managed
-services ([ADR 0007](adr/0007-cloud-monitoring-over-self-hosted-prometheus.md)), and
-**Grafana takes Blackbox's place in the stack** as the one container I build and run
-for monitoring ([ADR 0008](adr/0008-grafana-replaces-blackbox.md)).
+stored the results and evaluated alerts. That idea stays. The tools become Google
+Cloud's own services, for collecting and alerting
+([ADR 0007](adr/0007-cloud-monitoring-over-self-hosted-prometheus.md)) and for dashboards
+([ADR 0012](adr/0012-native-monitoring-dashboards.md)). There is no monitoring container to run.
 
 The split of responsibilities:
 
 ```
-  Uptime checks (several regions) ──────┐
-  Cloud Run / Cloud SQL / LB metrics ───┼──► Cloud Monitoring ──► alert policies, SLOs ──► email
-  Logs (containers, LB, audit) ─────────┘          │
-                                                   ▼ read-only API (sa-grafana)
-                                     Grafana on Cloud Run, behind IAP
-                                     dashboards + data sources from git
+  Uptime checks (several regions) ────────────┐
+  Cloud Run / Cloud SQL / LB / GKE metrics ───┼──► Cloud Monitoring ──► alert policies, SLOs ──► email
+  Log-based metrics ──────────────────────────┘          │
+        ▲                                                └──► dashboards (JSON in git, Terraform)
+        │
+  Cloud Logging ◄── containers, load balancer, audit logs
+        └──► Log Analytics (SQL), Error Reporting
 ```
-
-Cloud Monitoring **collects, probes and alerts**. Grafana **shows**. Grafana doesn't
-probe anything itself, so the Blackbox probing job goes to uptime checks.
 
 | Original | GCP | Notes |
 |---|---|---|
@@ -30,7 +28,7 @@ probe anything itself, so the Blackbox probing job goes to uptime checks.
 | Blackbox `tls_old` negative test | `make smoke` (`openssl s_client -tls1_1` must fail) | Uptime checks can't assert that something *fails* |
 | Blackbox `tcp_connect` probes | Not needed. Cloud SQL and Memorystore have no public port and report their own health metrics | |
 | Prometheus TSDB | Cloud Monitoring metrics | System metrics for Cloud Run, Cloud SQL and the LB are automatic |
-| Prometheus web UI at `/prometheus/` | **Grafana** at `/grafana/`, behind IAP | Same single-entry-point idea, but identity-gated instead of open |
+| Prometheus web UI at `/prometheus/` | **Cloud Monitoring dashboards** | Opened in the Google Cloud console, access controlled by IAM |
 | `alerts.yml` | **Alert policies** (Terraform) | Notification channel: email (Slack optional) |
 | PromQL | Monitoring Query Language is deprecated. **PromQL is supported in Cloud Monitoring** | My original queries are still useful |
 | `docker logs` | **Cloud Logging** | Container stdout/stderr, LB request logs, audit logs |
@@ -39,7 +37,7 @@ probe anything itself, so the Blackbox probing job goes to uptime checks.
 
 ## Cloud Logging
 
-**What it is.** Central log storage. Every Cloud Run container's stdout/stderr, every
+**What it is.** Central log storage. Every Cloud Run and GKE container's stdout/stderr, every
 load balancer request (if logging is on for the backend service), every Cloud SQL
 error log, and every admin API call (audit logs) end up here. Logs are queried with
 the Logging query language and routed by **sinks** to buckets, BigQuery or Pub/Sub.
@@ -63,6 +61,7 @@ protoPayload.serviceName="secretmanager.googleapis.com"   # who read which secre
 - Cloud Logging overview: <https://cloud.google.com/logging/docs/overview>
 - Logging query language: <https://cloud.google.com/logging/docs/view/logging-query-language>
 - Log-based metrics: <https://cloud.google.com/logging/docs/logs-based-metrics>
+- Cloud Run known issues (reserved paths): <https://docs.cloud.google.com/run/docs/known-issues>
 - Structured logging: <https://cloud.google.com/logging/docs/structured-logging>
 
 ---
@@ -77,7 +76,7 @@ around the world, and record availability and latency.
 | Check | Target | Asserts |
 |---|---|---|
 | `site-https` | `https://${DOMAIN}/` | 200, content contains the site title, valid certificate |
-| `site-health` | `https://${DOMAIN}/healthz` | 200 (the NGINX endpoint from the original project, independent of PHP) |
+| `site-health` | `https://${DOMAIN}/health` | 200 (the NGINX `/healthz` endpoint from the original project, independent of PHP. Renamed because Cloud Run reserves some paths ending in `z`) |
 | `portfolio` | `https://${DOMAIN}/portfolio/` | 200 from the CDN |
 
 **Planned alert policies** (all in Terraform, `modules/observability`)
@@ -124,60 +123,57 @@ promise more, and *choosing a realistic SLO* is the point of the exercise.
 
 ---
 
-## Grafana: dashboards as code
+## Dashboards as code
 
-**What it is.** An open-source visualization tool. It doesn't store metrics itself: it
-queries **data sources** (Prometheus, Cloud Monitoring, Loki, SQL databases…) and
-renders **dashboards** of panels. It can also alert, but here alerting stays in Cloud
-Monitoring so there is one source of truth for pages.
+**What it is.** Cloud Monitoring dashboards are JSON documents. The Terraform resource
+`google_monitoring_dashboard` creates them from files, so they are reviewed and versioned
+like the rest of the infrastructure.
 
-**Why here.** Grafana is the dashboard tool most monitoring teams use, whatever cloud
-they run on, so it carries over to other jobs better than the Cloud Monitoring
-console. It also keeps the original project's "build it, don't pull it" spirit: it
-is the one monitoring component I package and operate myself.
+**Why here.** It keeps the "everything lives in git" rule without running a dashboard
+server. Access is plain IAM (`roles/monitoring.viewer`).
 
-**How this project will implement it**
-
-| Concern | Decision |
-|---|---|
-| Image | Built from my own Dockerfile (pinned Grafana release, the same supply-chain rules as the other images), pushed to Artifact Registry |
-| Where it runs | Phase 1: a container in the compose stack, port 3000 not published, opened with an IAP tunnel. Phase 2: Cloud Run service `grafana`, `max-instances=1`, `min-instances=0` |
-| Exposure | Path `/grafana/` on the existing load balancer (`serve_from_sub_path`), so no extra forwarding rule or certificate. The backend service has **IAP** on. Cloud Run ingress is `internal-and-cloud-load-balancing` |
-| Login | Planned: Grafana's **JWT auth** reads the IAP header (`X-Goog-IAP-JWT-Assertion`) and validates it against Google's public keys, so the IAP identity *is* the Grafana user. No Grafana passwords exist. To validate during implementation. Fallback: anonymous viewer behind IAP + an admin password in Secret Manager |
-| Data sources | **Google Cloud Monitoring** (metrics, SLOs) and **Google Cloud Logging**, authenticated with the attached service account `sa-grafana` (`monitoring.viewer`, `logging.viewer`). No key file |
-| State | **Provisioned from git**: `srcs/requirements/grafana/provisioning/{datasources,dashboards}/` is baked into the image. The internal SQLite database holds nothing that matters, so the container can be stateless. UI edits are lost on restart *on purpose*: a dashboard change is a pull request |
-| Hardening | `allow_sign_up=false`, analytics/reporting off, plugin installs pinned at build time, runs as a non-root user |
-
-**Planned dashboards (JSON in git)**
+**How this project will implement it.** One JSON file per dashboard in
+`infra/modules/observability/dashboards/`. To change one: edit it in the console, copy
+its JSON, commit it, and let the pipeline apply it. Changes made only in the console show
+up as drift in the next `terraform plan`.
 
 | Dashboard | Panels |
 |---|---|
 | Platform overview | Uptime check status per region, certificate days left, LB requests and 5xx ratio, p50/p95 latency |
-| Cloud Run | Instance count, cold starts, CPU/memory per container (nginx vs php-fpm), revision in service |
+| Cloud Run | Instance count, startup latency, CPU and memory, requests per revision |
 | Cloud SQL | CPU, memory, connections, disk usage, replication lag (if HA) |
 | SLO | SLI over 28 days, remaining error budget, burn rate |
-| Security | Cloud Armor allow/deny counts by rule (log-based metric), IAP access denials, secret access events |
-| Cost proxy | Cloud Run billable instance time, LB data processed (tie-in with [13](13-cost-management.md)) |
+| Security | Cloud Armor allow/deny counts by rule, secret access events (log-based metrics) |
+| Cost proxy | Cloud Run billable instance time, LB data processed (see [13](13-cost-management.md)) |
+| GKE (Phase 3) | Pod CPU and memory against requests, restarts, replica count, Gateway latency |
 
 **References**
-- Grafana documentation: <https://grafana.com/docs/grafana/latest/>
-- Provisioning (data sources and dashboards as code): <https://grafana.com/docs/grafana/latest/administration/provisioning/>
-- Google Cloud Monitoring data source: <https://grafana.com/docs/grafana/latest/datasources/google-cloud-monitoring/>
-- Google Cloud Logging data source: <https://grafana.com/grafana/plugins/googlecloud-logging-datasource/>
-- JWT authentication: <https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/jwt/>
-- Run behind a reverse proxy on a sub-path: <https://grafana.com/tutorials/run-grafana-behind-a-proxy/>
-- Configure Grafana in Docker: <https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/>
-- IAP signed headers: <https://cloud.google.com/iap/docs/signed-headers-howto>
-- IAP for Cloud Run: <https://cloud.google.com/iap/docs/enabling-cloud-run>
+- Cloud Monitoring dashboards: <https://cloud.google.com/monitoring/dashboards>
+- Terraform `google_monitoring_dashboard`: <https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_dashboard>
+
+---
+
+## Log Analytics and Error Reporting
+
+**What it is.** **Log Analytics** runs SQL over the logs in an upgraded log bucket.
+**Error Reporting** groups similar exceptions found in the logs and shows when each one
+first and last appeared.
+
+**How this project will implement it.** Log Analytics is enabled on the default log bucket.
+A few saved queries answer real questions: the slowest URLs, the IPs Cloud Armor blocks
+most, and who read which secret. PHP errors are logged in a format Error Reporting recognizes.
+
+**References**
+- Log Analytics: <https://cloud.google.com/logging/docs/log-analytics>
+- Error Reporting: <https://cloud.google.com/error-reporting/docs>
 
 ---
 
 ## Optional: Managed Service for Prometheus
 
 To show continuity with the original project, Google Cloud Managed Service for
-Prometheus can ingest Prometheus metrics and evaluate the original PromQL rules. On
-Cloud Run this needs a collector sidecar. Grafana can query it with its Prometheus
-data source, so the original PromQL panels would work unchanged. It is a Phase 4 item.
+Prometheus can collect Prometheus metrics and evaluate the original PromQL rules. Managed
+collection is built into GKE Autopilot, so this fits Phase 3's cluster. It is a Phase 4 item.
 
 **References**
 - Managed Service for Prometheus: <https://cloud.google.com/stackdriver/docs/managed-prometheus>

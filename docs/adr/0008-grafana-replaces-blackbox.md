@@ -1,6 +1,6 @@
 # 0008 · Grafana replaces Blackbox Exporter (and the Prometheus UI) in the stack
 
-**Status:** Accepted (the IAP-JWT login is still to be validated)
+**Status:** Superseded by [0012](0012-native-monitoring-dashboards.md) (2026-12-02)
 
 ## Context
 [ADR 0007](0007-cloud-monitoring-over-self-hosted-prometheus.md) moved probing,

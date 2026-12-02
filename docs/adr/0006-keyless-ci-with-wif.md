@@ -1,6 +1,6 @@
 # 0006 · Authenticate CI with Workload Identity Federation, never SA keys
 
-**Status:** Accepted
+**Status:** Superseded by [0010](0010-cloud-build-for-delivery.md) (2026-12-02)
 
 ## Context
 GitHub Actions must run `terraform` and deploy to Cloud Run. The traditional method,

@@ -1,6 +1,6 @@
 # 0002 · Migrate in phases: rehost on Compute Engine, then replatform
 
-**Status:** Accepted
+**Status:** Superseded by [0009](0009-drop-the-rehost-phase.md) (2026-12-02)
 
 ## Context
 The goal is a portfolio project that demonstrates cloud engineering skills. Going

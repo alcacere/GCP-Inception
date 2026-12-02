@@ -1,7 +1,7 @@
 # Sources
 
 Every reference used in this documentation, grouped by topic. All links were checked
-on 2026-11-23. Official documentation is preferred over blog posts. When the two
+on 2026-12-02. Official documentation is preferred over blog posts. When the two
 disagree, the official page wins.
 
 ## The original project
@@ -35,11 +35,10 @@ disagree, the official page wins.
 - Store state in Cloud Storage: <https://cloud.google.com/docs/terraform/resource-management/store-state>
 - `gcs` backend: <https://developer.hashicorp.com/terraform/language/backend/gcs>
 - Module structure: <https://developer.hashicorp.com/terraform/language/modules/develop/structure>
+- `google_monitoring_dashboard` resource: <https://registry.terraform.io/providers/hashicorp/google/latest/docs/resources/monitoring_dashboard>
 - TFLint Google ruleset: <https://github.com/terraform-linters/tflint-ruleset-google>
 - Google-maintained modules: <https://github.com/terraform-google-modules>
 - OpenTofu: <https://opentofu.org/docs/>
-- Packer `googlecompute`: <https://developer.hashicorp.com/packer/integrations/hashicorp/googlecompute>
-- Image families: <https://cloud.google.com/compute/docs/images/image-families-best-practices>
 
 ## Identity and security
 - IAM overview: <https://cloud.google.com/iam/docs/overview>
@@ -47,12 +46,12 @@ disagree, the official page wins.
 - Using IAM securely: <https://cloud.google.com/iam/docs/using-iam-securely>
 - Service accounts: <https://cloud.google.com/iam/docs/service-account-overview>
 - Service account best practices: <https://cloud.google.com/iam/docs/best-practices-service-accounts>
-- Workload Identity Federation: <https://cloud.google.com/iam/docs/workload-identity-federation>
 - WIF with deployment pipelines: <https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines>
 - Secret Manager: <https://cloud.google.com/secret-manager/docs/overview>
 - Secret Manager best practices: <https://cloud.google.com/secret-manager/docs/best-practices>
+- Secret Manager add-on for GKE: <https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component>
+- Workload Identity Federation for GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity>
 - Identity-Aware Proxy: <https://cloud.google.com/iap/docs/concepts-overview>
-- IAP TCP forwarding: <https://cloud.google.com/iap/docs/using-tcp-forwarding>
 - Cloud Audit Logs: <https://cloud.google.com/logging/docs/audit>
 
 ## Networking
@@ -64,6 +63,8 @@ disagree, the official page wins.
 - Cloud DNS: <https://cloud.google.com/dns/docs/overview>
 - Cloud Run Direct VPC egress: <https://cloud.google.com/run/docs/configuring/vpc-direct-vpc>
 - Cloud Run VPC options compared: <https://cloud.google.com/run/docs/configuring/connecting-vpc>
+- VPC-native GKE clusters: <https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips>
+- GKE network policies: <https://cloud.google.com/kubernetes-engine/docs/how-to/network-policy>
 
 ## Edge
 - Application Load Balancer: <https://cloud.google.com/load-balancing/docs/https>
@@ -81,16 +82,13 @@ disagree, the official page wins.
 - Cloud Armor rate limiting: <https://cloud.google.com/armor/docs/rate-limiting-overview>
 - Cloud CDN: <https://cloud.google.com/cdn/docs/overview>
 - Static website on Cloud Storage: <https://cloud.google.com/storage/docs/hosting-static-website>
+- Gateway API on GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api>
+- Gateway policies on GKE: <https://cloud.google.com/kubernetes-engine/docs/how-to/configure-gateway-resources>
 
 ## Compute and containers
 - Artifact Registry: <https://cloud.google.com/artifact-registry/docs/overview>
 - Cleanup policies: <https://cloud.google.com/artifact-registry/docs/repositories/cleanup-policy>
 - Artifact Analysis scanning: <https://cloud.google.com/artifact-analysis/docs/container-scanning-overview>
-- Compute Engine: <https://cloud.google.com/compute/docs/overview>
-- Machine families: <https://cloud.google.com/compute/docs/machine-resource>
-- Scheduled snapshots: <https://cloud.google.com/compute/docs/disks/scheduled-snapshots>
-- Spot VMs: <https://cloud.google.com/compute/docs/instances/spot>
-- Ops Agent: <https://cloud.google.com/stackdriver/docs/solutions/agents/ops-agent>
 - What is Cloud Run: <https://cloud.google.com/run/docs/overview/what-is-cloud-run>
 - Container runtime contract: <https://cloud.google.com/run/docs/container-contract>
 - Sidecars: <https://cloud.google.com/run/docs/deploying#sidecars>
@@ -98,7 +96,12 @@ disagree, the official page wins.
 - Cloud Run secrets: <https://cloud.google.com/run/docs/configuring/services/secrets>
 - Cloud Run ingress: <https://cloud.google.com/run/docs/securing/ingress>
 - Rollouts and rollbacks: <https://cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration>
+- Cloud Run jobs: <https://cloud.google.com/run/docs/create-jobs>
+- Cloud Run known issues: <https://docs.cloud.google.com/run/docs/known-issues>
 - GKE Autopilot: <https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview>
+- Cloud Storage FUSE CSI driver: <https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/cloud-storage-fuse-csi-driver>
+- Kubernetes documentation: <https://kubernetes.io/docs/home/>
+- Kustomize: <https://kubectl.docs.kubernetes.io/references/kustomize/>
 
 ## Data
 - Cloud SQL for MySQL: <https://cloud.google.com/sql/docs/mysql>
@@ -120,13 +123,16 @@ disagree, the official page wins.
 - Memorystore for Valkey: <https://cloud.google.com/memorystore/docs/valkey>
 
 ## CI/CD and supply chain
-- GitHub OIDC with Google Cloud: <https://docs.github.com/en/actions/security-for-github-actions/security-hardening-your-deployments/configuring-openid-connect-in-google-cloud-platform>
 - GitHub Actions security hardening: <https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions>
-- GitHub Environments: <https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-deployments/managing-environments-for-deployment>
-- `google-github-actions/auth`: <https://github.com/google-github-actions/auth>
-- `google-github-actions/deploy-cloudrun`: <https://github.com/google-github-actions/deploy-cloudrun>
 - Cloud Build: <https://cloud.google.com/build/docs/overview>
 - Cloud Build → Cloud Run: <https://cloud.google.com/build/docs/deploying-builds/deploy-cloud-run>
+- Cloud Build and GitHub: <https://cloud.google.com/build/docs/automating-builds/github/connect-repo-github>
+- Build service accounts: <https://docs.cloud.google.com/build/docs/securing-builds/configure-user-specified-service-accounts>
+- Default build service account change: <https://docs.cloud.google.com/build/docs/cloud-build-service-account-updates>
+- Build approvals: <https://cloud.google.com/build/docs/securing-builds/gate-builds-on-approval>
+- Build provenance: <https://cloud.google.com/build/docs/securing-builds/generate-validate-build-provenance>
+- Cloud Deploy: <https://cloud.google.com/deploy/docs/overview>
+- Cloud Deploy → GKE: <https://cloud.google.com/deploy/docs/deploy-app-gke>
 - Binary Authorization: <https://cloud.google.com/binary-authorization/docs/overview>
 - Trivy: <https://trivy.dev/latest/docs/>
 - hadolint: <https://github.com/hadolint/hadolint>
@@ -139,21 +145,15 @@ disagree, the official page wins.
 - Logging query language: <https://cloud.google.com/logging/docs/view/logging-query-language>
 - Log-based metrics: <https://cloud.google.com/logging/docs/logs-based-metrics>
 - Structured logging: <https://cloud.google.com/logging/docs/structured-logging>
+- Log Analytics: <https://cloud.google.com/logging/docs/log-analytics>
+- Error Reporting: <https://cloud.google.com/error-reporting/docs>
 - Uptime checks: <https://cloud.google.com/monitoring/uptime-checks>
 - Alerting: <https://cloud.google.com/monitoring/alerts>
+- Dashboards: <https://cloud.google.com/monitoring/dashboards>
 - PromQL in Cloud Monitoring: <https://cloud.google.com/monitoring/promql>
 - Cloud Run monitoring: <https://cloud.google.com/run/docs/monitoring>
 - SLO monitoring: <https://cloud.google.com/stackdriver/docs/solutions/slo-monitoring>
 - Managed Service for Prometheus: <https://cloud.google.com/stackdriver/docs/managed-prometheus>
-- Grafana documentation: <https://grafana.com/docs/grafana/latest/>
-- Grafana provisioning: <https://grafana.com/docs/grafana/latest/administration/provisioning/>
-- Grafana Google Cloud Monitoring data source: <https://grafana.com/docs/grafana/latest/datasources/google-cloud-monitoring/>
-- Grafana Google Cloud Logging data source: <https://grafana.com/grafana/plugins/googlecloud-logging-datasource/>
-- Grafana JWT authentication: <https://grafana.com/docs/grafana/latest/setup-grafana/configure-security/configure-authentication/jwt/>
-- Grafana behind a reverse proxy: <https://grafana.com/tutorials/run-grafana-behind-a-proxy/>
-- Grafana in Docker: <https://grafana.com/docs/grafana/latest/setup-grafana/configure-docker/>
-- IAP signed headers: <https://cloud.google.com/iap/docs/signed-headers-howto>
-- IAP for Cloud Run: <https://cloud.google.com/iap/docs/enabling-cloud-run>
 - SRE workbook, implementing SLOs: <https://sre.google/workbook/implementing-slos/>
 - SRE workbook, alerting on SLOs: <https://sre.google/workbook/alerting-on-slos/>
 
@@ -166,6 +166,9 @@ disagree, the official page wins.
 - Pricing calculator: <https://cloud.google.com/products/calculator>
 - Cloud Run pricing: <https://cloud.google.com/run/pricing>
 - Cloud SQL pricing: <https://cloud.google.com/sql/pricing>
+- GKE pricing: <https://cloud.google.com/kubernetes-engine/pricing>
+- Cloud Build pricing: <https://cloud.google.com/build/pricing>
+- Cloud Deploy pricing: <https://cloud.google.com/deploy/pricing>
 - Load balancing pricing: <https://cloud.google.com/vpc/network-pricing#lb>
 - Cloud Armor pricing: <https://cloud.google.com/armor/pricing>
 - Memorystore pricing: <https://cloud.google.com/memorystore/docs/redis/pricing>

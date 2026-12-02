@@ -66,8 +66,11 @@ free. Using it is not.
 
 ```
 compute  run  sqladmin  servicenetworking  secretmanager  artifactregistry
-iam  iamcredentials  sts  cloudresourcemanager  dns  monitoring  logging
-certificatemanager  iap  storage  (redis — only when the cache is enabled)
+cloudbuild  pubsub  iam  iamcredentials  cloudresourcemanager  dns
+monitoring  logging  certificatemanager  storage
+container  clouddeploy   (Phase 3)
+redis                    (only when the cache is enabled)
+iap                      (only for the optional Adminer exercise)
 ```
 
 ---
@@ -103,9 +106,9 @@ and confusing them is a common beginner mistake:
 | `gcloud auth application-default login` | Client libraries (**ADC**) | Terraform, SDKs, scripts |
 
 **How this project will implement it.** On my workstation, Terraform uses ADC with my
-user account during bootstrap. Everything after bootstrap can impersonate the deployer
-service account (`--impersonate-service-account`), so my day-to-day permissions match
-what CI has.
+user account during bootstrap. Everything after bootstrap can impersonate
+`sa-build-deploy` (`--impersonate-service-account`), so my day-to-day permissions match
+what Cloud Build has.
 
 **References**
 - gcloud CLI overview: <https://cloud.google.com/sdk/gcloud>

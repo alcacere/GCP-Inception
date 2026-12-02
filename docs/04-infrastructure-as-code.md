@@ -1,4 +1,4 @@
-# 04 · Infrastructure as Code: Terraform and Packer
+# 04 · Infrastructure as Code: Terraform
 
 The original project described its VM in code (Packer + Vagrant). This project
 describes **every cloud resource** in code. The console is used for exploring and
@@ -6,12 +6,15 @@ debugging, never for creating something that has to persist.
 
 ```
 infra/bootstrap  (local state, run once)
-   │  creates: APIs, state bucket, WIF pool/provider, deployer SA, Artifact Registry
+   │  creates: APIs, state bucket, Artifact Registry, build SAs, Cloud Build triggers
    ▼
 infra/envs/dev   (state in gs://<project>-tfstate/envs/dev)
    │  calls modules: network, iam, secrets, database, run-service, edge, observability…
    ▼
 GCP project
+   ▲
+   │  reads the network and database outputs of envs/dev
+infra/envs/gke   (state in gs://<project>-tfstate/envs/gke, Phase 3)
 ```
 
 ---
@@ -65,7 +68,7 @@ terraform {
 ```
 
 The bucket has **object versioning** (to recover a corrupted state), uniform
-bucket-level access, public access prevention, and IAM restricted to the deployer SA
+bucket-level access, public access prevention, and IAM restricted to the deploy build SA
 and my user.
 
 > **State can contain secrets.** Some resources store sensitive attributes in
@@ -109,6 +112,10 @@ module "database" {
 - Expensive resources use a feature flag: `count = var.enable_cache ? 1 : 0`.
 - Version-pin providers in `envs/*` (`required_providers` + `.terraform.lock.hcl` committed).
 
+**Why GKE has its own state.** The cluster is created and destroyed often. With separate
+state, `make gke-down` can't touch the database or the main site. Kubernetes objects
+are not in Terraform: Kustomize describes them and Cloud Deploy applies them.
+
 **Quality tools (run in CI):** `terraform fmt -check`, `terraform validate`, `tflint`
 with the Google ruleset, and an IaC security scanner (Trivy `config` or Checkov).
 
@@ -117,27 +124,3 @@ with the Google ruleset, and an IaC security scanner (Trivy `config` or Checkov)
 - Module structure: <https://developer.hashicorp.com/terraform/language/modules/develop/structure>
 - TFLint Google ruleset: <https://github.com/terraform-linters/tflint-ruleset-google>
 - Google-maintained modules, for reference not for copying: <https://github.com/terraform-google-modules>
-
----
-
-## Packer on GCE (Phase 1)
-
-**What it is.** The same tool as in the original project, with a different
-**builder**. `googlecompute` starts a temporary VM from a public image, runs the
-provisioners over SSH, then saves the disk as a **custom image** in an **image
-family**. A family always points at its newest image, so Terraform can ask for
-"the latest `inception-host`" without hard-coding a name.
-
-```
-debian-12 public image ──► temp VM ──► provisioners (Docker, users, hardening) ──► image
-                                                                    family: inception-host
-```
-
-**What carries over and what disappears.** The Docker installation and hardening
-provisioners can be reused almost unchanged. The ISO download, the boot command and
-the **preseed file disappear**, because Google's public images are already installed
-systems. Cloud-init and the guest environment handle first boot instead.
-
-**References**
-- Packer `googlecompute` builder: <https://developer.hashicorp.com/packer/integrations/hashicorp/googlecompute>
-- Custom images and image families: <https://cloud.google.com/compute/docs/images/image-families-best-practices>

@@ -5,14 +5,13 @@ route paths to backends, and be the only open port. On GCP those jobs move to th
 **Global external Application Load Balancer**, which runs on Google's edge network.
 NGINX stays only for the FastCGI step ([ADR 0004](adr/0004-nginx-as-cloud-run-sidecar.md)).
 
-| Job | Original | Phase 2 |
+| Job | Original | Google Cloud |
 |---|---|---|
 | Single public entry point | NGINX `:443` | One global anycast IP |
 | TLS termination | NGINX + private CA | Google Front End + Google-managed certificate |
 | TLS policy | `ssl_protocols TLSv1.2 TLSv1.3` | SSL policy, profile `MODERN`, min TLS 1.2 |
 | Path routing | `location` blocks | URL map |
 | Static files | NGINX reads the volume | Backend bucket + Cloud CDN |
-| Monitoring UI | `/prometheus/` proxied by NGINX | `/grafana/` backend service with IAP |
 | Abuse protection | — | Cloud Armor |
 
 ---
@@ -30,12 +29,14 @@ global address (static anycast IP)
                     ├── backend service ── serverless NEG ── Cloud Run "wordpress"
                     │      └── Cloud Armor policy, logging, (IAP optional)
                     ├── backend bucket ── gs://…-portfolio  (Cloud CDN on)
-                    └── backend service ── serverless NEG ── Cloud Run "grafana"
-                           └── IAP on: only allowed Google identities reach it
+                    └── host preview.${DOMAIN} ── serverless NEG ── "wordpress", tag "preview"
 ```
 
 - **Serverless NEG** (network endpoint group): how a load balancer points at a Cloud
   Run service. Cloud Run manages health on its own, so no health check is configured.
+- **Preview hostname.** A serverless NEG can point at a Cloud Run **revision tag**. The
+  pipeline smoke-tests a new revision on `preview.${DOMAIN}`, through the real TLS and
+  WAF path, before it gets any traffic ([10](10-ci-cd.md)).
 - **No port 80.** No forwarding rule is created for `:80`, so plaintext HTTP is refused
   at the TCP level, exactly like the original project. Adding an HTTP→HTTPS redirect
   would need a second forwarding rule (an extra cost) and is listed as optional.
@@ -57,8 +58,8 @@ resolves to the LB IP, which is a common source of "stuck in PROVISIONING" confu
 lets the certificate be issued *before* the DNS cut-over).
 
 **How this project will implement it.** Certificate Manager with **DNS
-authorization**. The certificate is ready before traffic moves from Phase 1, so the
-switch has no TLS gap.
+authorization**. The certificate covers the apex, `preview` and `gke` names. It is ready
+before the site goes live, so there is no TLS gap.
 
 **What happened to the private CA?** It was right for a closed lab: it taught
 X.509, chains and name constraints. A public website needs a certificate browsers
@@ -133,3 +134,24 @@ enforced.
 - Cloud CDN overview: <https://cloud.google.com/cdn/docs/overview>
 - Backend buckets: <https://cloud.google.com/load-balancing/docs/backend-bucket>
 - Host a static website: <https://cloud.google.com/storage/docs/hosting-static-website>
+
+---
+
+## The GKE entry point (Phase 3)
+
+**What it is.** On GKE the load balancer is created from Kubernetes objects. A `Gateway`
+of class `gke-l7-global-external-managed` creates the same kind of global Application
+Load Balancer, and policy objects attach the settings.
+
+| Setting | Cloud Run (Terraform) | GKE (Kubernetes object) |
+|---|---|---|
+| Certificate | Certificate map on the HTTPS proxy | Certificate map annotation on the `Gateway` |
+| Minimum TLS version | SSL policy on the HTTPS proxy | `GCPGatewayPolicy` pointing at the same SSL policy |
+| Cloud Armor | Policy on the backend service | `GCPBackendPolicy` pointing at an equivalent policy |
+| Health | Managed by Cloud Run | `HealthCheckPolicy` on `/health` |
+
+It is a separate load balancer with its own hourly cost, and it goes away with the cluster.
+
+**References**
+- Gateway API on GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api>
+- Configure Gateway resources with policies: <https://cloud.google.com/kubernetes-engine/docs/how-to/configure-gateway-resources>

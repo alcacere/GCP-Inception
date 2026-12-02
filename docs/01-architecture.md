@@ -8,11 +8,13 @@
    [runbook](12-operations-runbook.md).
 2. **Built, not pulled.** Application images come from my own Dockerfiles, are
    scanned in CI, and are deployed **by digest**, never by a mutable tag.
-3. **One process per container.** It still applies on Cloud Run, through sidecars.
+3. **One process per container.** It still applies: sidecars on Cloud Run, and two
+   containers in one Pod on GKE.
 4. **A single, encrypted entry point.** Only the load balancer has a public IP. Cloud
-   Run refuses direct traffic, Cloud SQL has no public IP, and SSH goes through IAP.
-5. **No long-lived credentials anywhere.** There are no service account keys. CI uses
-   Workload Identity Federation, workloads use their attached service account, and
+   Run refuses direct traffic, Cloud SQL has no public IP, and there are no servers
+   to SSH into.
+5. **No long-lived credentials anywhere.** There are no service account keys. Cloud
+   Build and the workloads use attached service accounts, GitHub holds no GCP access, and
    application passwords live in Secret Manager.
 6. **Least privilege by default.** Every workload has its own service account with
    only the roles it needs.
@@ -21,27 +23,23 @@
 8. **Cost is a design constraint.** Every resource has a known cost, expensive
    resources are optional, and `make destroy` removes everything.
 
-## Target architecture (Phase 2)
+## Target architecture (Phase 1, Cloud Run)
 
 ```
                          Internet
                             │  HTTPS :443 only (no :80 forwarding rule)
                             ▼
-              ┌─────────────────────────────────────────────────────────┐
-              │ Global external Application Load Balancer               │
-              │  • Google-managed certificate                           │
-              │  • SSL policy: MODERN, min TLS 1.2                      │
-              │  • Cloud Armor (WAF rules, rate limits)                 │
-              │  • URL map                                              │
-              └──────┬───────────────────────┬──────────────┬─────────┘
-           /*        │                       │ /portfolio/* │ /grafana/*
-                     ▼                       ▼              ▼
-         Serverless NEG                 Backend bucket   IAP (my Google identity only)
-                     │                  + Cloud CDN         │
-                     │                                      ▼
-                     │                   Cloud Run "grafana" (sa-grafana)
-                     │                   dashboards + data sources provisioned as code
-                     │                   ──reads──► Cloud Monitoring / Cloud Logging APIs
+              ┌───────────────────────────────────────────┐
+              │ Global external Application Load Balancer │
+              │  • Google-managed certificate             │
+              │  • SSL policy: MODERN, min TLS 1.2        │
+              │  • Cloud Armor (WAF rules, rate limits)   │
+              │  • URL map                                │
+              └──────┬───────────────────────┬────────────┘
+           /*        │                       │  /portfolio/*
+                     ▼                       ▼
+         Serverless NEG                 Backend bucket + Cloud CDN
+                     │                  (gs://…-portfolio)
                      ▼
    ┌────────── Cloud Run service "wordpress" ─────────────┐
    │ ingress: internal-and-cloud-load-balancing           │
@@ -66,23 +64,29 @@
  Cloud Logging ◄── every request log, container stdout/stderr, audit logs
 ```
 
-### Phase 1 architecture (rehost, for comparison)
+### Phase 3 architecture (GKE Autopilot, the second runtime)
 
 ```
-Internet ──HTTPS :443──► static external IP ──► GCE VM (custom Packer image)
-                                                 ├── Docker Compose: the original stack
-                                                 ├── secrets: Secret Manager → tmpfs files
-                                                 ├── /data on a persistent disk (snapshots)
-                                                 │   (blackbox + prometheus replaced by grafana)
-                                                 └── Ops Agent → Logging/Monitoring
-Admin ──IAP TCP forwarding──► VM :22 (no public SSH), grafana :3000 (no public port)
+Internet ──HTTPS :443──► Gateway (its own load balancer) on gke.${DOMAIN}
+                           │  same certificate, SSL policy and Cloud Armor rules
+                           ▼
+        GKE Autopilot cluster (private nodes, namespaces dev and prod)
+          Service ──► Pods × 2..4 (HPA)
+                       ├── nginx :8080 ──FastCGI 127.0.0.1:9000──► php-fpm
+                       ├── secrets as files  ◄── Secret Manager add-on
+                       └── uploads           ◄── Cloud Storage FUSE CSI driver
+                           │ private IP
+                           ▼
+        Cloud SQL (same instance, separate wordpress_gke database)
+
+Cloud Build ──same image digests──► Cloud Deploy ──► dev ──approval──► prod
 ```
 
-Phase 1 is deliberately close to the original. Comparing the two phases (cost,
-operational effort, failure modes) is one of the main things this project produces.
-See the comparison table in [08](08-compute-and-containers.md).
+The cluster exists only during work and demo sessions. Comparing it with Cloud Run on
+cost, deploy time, latency and operational effort is one of the main things this project
+produces. See the table in [08](08-compute-and-containers.md).
 
-## Request flow (Phase 2)
+## Request flow (Cloud Run)
 
 ### A dynamic WordPress page
 
@@ -118,9 +122,9 @@ inception-gcp/
 ├── Makefile                     # Single entry point (same contract as the original)
 ├── PLAN.md                      # Phases and definitions of done
 ├── infra/                       # Replaces vm/: everything that creates cloud resources
-│   ├── bootstrap/               # Run once with local state: APIs, state bucket, WIF, deployer SA
+│   ├── bootstrap/               # Run once with local state: APIs, state bucket, build SAs, triggers
 │   ├── modules/                 # Reusable building blocks, one concern each
-│   │   ├── network/             # VPC, subnets, firewall, NAT, private service access
+│   │   ├── network/             # VPC, subnets, private service access
 │   │   ├── iam/                 # Workload service accounts and role bindings
 │   │   ├── secrets/             # Secret Manager secrets and their accessors
 │   │   ├── database/            # Cloud SQL instance, database, user, backups
@@ -128,20 +132,22 @@ inception-gcp/
 │   │   ├── run-service/         # Cloud Run service with sidecars
 │   │   ├── static-site/         # Bucket + backend bucket + CDN
 │   │   ├── edge/                # LB, certificate, SSL policy, Cloud Armor, DNS
-│   │   ├── vm/                  # Phase 1 Compute Engine host
-│   │   └── observability/       # Uptime checks, alert policies, SLOs, Grafana service + IAP
+│   │   ├── gke/                 # Phase 3 Autopilot cluster, node subnet, Cloud NAT
+│   │   └── observability/       # Uptime checks, alert policies, SLOs, dashboards (JSON)
 │   └── envs/
 │       ├── dev/                 # Calls the modules with dev variables + backend config
-│       └── prod/                # Same modules, different variables (Phase 3)
-├── packer/                      # Phase 1: googlecompute image (reuses the original provisioners)
+│       ├── prod/                # Same modules, different variables (Phase 2)
+│       └── gke/                 # The cluster, with its own state so it can be destroyed alone (Phase 3)
+├── k8s/                         # Kustomize: base/ and overlays/{dev,prod} (Phase 3)
+├── cloudbuild/                  # Pipelines: pr.yaml, infra.yaml, build.yaml, deploy.yaml
+├── clouddeploy/                 # Delivery pipeline and targets for GKE (Phase 3)
 ├── srcs/
 │   └── requirements/            # Same build-context-per-service layout as the original
-│       ├── nginx/               # Now a Cloud Run ingress container (no TLS: the LB terminates it)
+│       ├── nginx/               # Plain HTTP + FastCGI (no TLS: the LB terminates it)
 │       ├── wordpress/           # PHP-FPM, immutable image with plugins baked in
 │       ├── website/             # Static files, synced to the bucket instead of served by darkhttpd
-│       ├── grafana/             # Grafana image + provisioning/ (data sources, dashboards as JSON)
 │       └── tools/               # Helper scripts (secret seeding, migration, smoke tests)
-├── .github/workflows/           # ci.yml (pull requests), deploy.yml (main)
+├── .github/workflows/           # lint.yml only: no cloud credentials
 └── docs/                        # This documentation and the ADRs
 ```
 
@@ -157,7 +163,7 @@ inception-gcp/
 - **No `secrets/` directory.** Secret values never touch the repository or the
   workstation disk. See [05](05-identity-and-security.md).
 
-## Ports and exposure (Phase 2)
+## Ports and exposure
 
 | Component | Reachable from | Port | Notes |
 |---|---|---|---|
@@ -167,4 +173,5 @@ inception-gcp/
 | Cloud SQL | VPC (private service access) | 3306 | No public IP. TLS required |
 | Memorystore (optional) | VPC | 6379 | AUTH + in-transit encryption |
 | Portfolio bucket | Load balancer (backend bucket) | — | Public read is needed for a backend bucket. Contains only public static files |
-| Cloud Run `grafana` | Load balancer, **through IAP** | 3000 | Only identities with `iap.httpsResourceAccessor` get in. The `*.run.app` URL is closed |
+| GKE Gateway (Phase 3) | Internet | 443 | A second public endpoint, only while the cluster exists |
+| GKE Pods (Phase 3) | Their load balancer only | 8080 | Enforced by NetworkPolicy. Nodes have no public IP |

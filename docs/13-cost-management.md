@@ -15,7 +15,7 @@ signals a junior cloud candidate can give.
 3. **Feature flags for expensive resources** (`enable_cache`, `enable_cdn`,
    `enable_armor`, `min_instances`).
 4. **`max-instances` on Cloud Run**, a hard ceiling on scaling costs.
-5. **`make destroy`**, tested from Phase 0 onward.
+5. **`make destroy`**, tested from Phase 0 onward, and **`make gke-down`** after every GKE session.
 6. *(Optional exercise)* Budget → Pub/Sub → Cloud Run function that **disables
    billing** on the project at 100 %. It works as a real kill switch, but it stops
    everything, including deletion protection timers. Documented and tested once.
@@ -35,25 +35,27 @@ signals a junior cloud candidate can give.
 
 | Resource | Cost driver | Relative weight | Control |
 |---|---|---|---|
-| Compute Engine VM (Phase 1) | Machine type × hours, disk size | Medium | Right-size, stop when not demoing, Spot for dev |
-| Static external IP | Charged per hour, more when *unused* | Low | Release it on destroy |
+| Static external IP | Charged per hour when reserved but *unused* | Low | Release it on destroy |
 | Cloud SQL | Instance tier × hours (it runs 24/7, **no scale to zero**), storage, backups | Medium | Shared-core tier in dev, stop the instance when idle |
 | External Application LB | **Each forwarding rule is charged per hour**, plus data processed | Medium (a fixed floor) | One forwarding rule (no `:80` rule) |
 | Cloud Armor | Per policy + per rule + per request | Low–medium | Few rules. Disable the flag in dev if needed |
 | Memorystore | Capacity × hours, always on | **High** relative to everything else | Off by default |
 | Cloud Run | vCPU/memory-seconds while serving, requests | Very low at portfolio traffic (free tier) | `min-instances=0`, `max-instances=3` |
-| Grafana on Cloud Run | Instance time only while someone is looking at it, plus Cloud Monitoring read API calls | Very low | `min-instances=0`, `max-instances=1`, sensible dashboard refresh intervals (not 5 s) |
-| IAP | Free for HTTPS resources | — | — |
+| GKE Autopilot (Phase 3) | Cluster fee per hour (the monthly GKE free-tier credit covers one cluster), plus **CPU and memory requested by Pods, per second** | **High** if left running | `make gke-down` after every session, small requests, one cluster with two namespaces |
+| GKE Gateway and Cloud NAT (Phase 3) | Forwarding rule and NAT gateway per hour, plus data | Medium while the cluster is up | Destroyed with the cluster |
+| Cloud Build | Build minutes above the free monthly allowance (2,500 on the default pool) | Very low | Default pool and machine type, lint outside Cloud Build |
+| Cloud Deploy (Phase 3) | Per active delivery pipeline, see the pricing page | Low | One pipeline, deleted when not in use |
 | Cloud Storage, Artifact Registry | GB stored, operations, egress | Very low | Lifecycle and cleanup policies |
 | Secret Manager | Active versions + access operations | Very low | Disable/destroy old versions |
 | Cloud Logging / Monitoring | Ingestion above the free allotment | Low | Sample LB logs, exclusion filters for noisy logs |
 | Network egress | GB to the internet | Low | CDN for static files |
 
-**Key insight to document:** the managed Phase 2 architecture is *not automatically
-cheaper* than one small VM. The load balancer and Cloud SQL have fixed hourly floors,
-while a VM running everything is a single bill. Phase 2 trades money for less
-operational work (no OS patching, backups, scaling, HA). Measuring that trade-off
-honestly is part of the project. See the comparison table in [08](08-compute-and-containers.md).
+**Key insight to document:** scale to zero only covers the compute. The load balancer and
+Cloud SQL have fixed hourly floors, so this platform is *not automatically cheaper* than
+one small VM running everything. The extra money buys less operational work: no OS
+patching, managed backups, and scaling. GKE adds Pods that are billed around the clock.
+Measuring that difference honestly is part of the project. See the comparison table in
+[08](08-compute-and-containers.md).
 
 **References**
 - Pricing calculator: <https://cloud.google.com/products/calculator>
@@ -61,6 +63,9 @@ honestly is part of the project. See the comparison table in [08](08-compute-and
 - Cloud SQL pricing: <https://cloud.google.com/sql/pricing>
 - Load balancing pricing: <https://cloud.google.com/vpc/network-pricing#lb>
 - Cloud Armor pricing: <https://cloud.google.com/armor/pricing>
+- GKE pricing: <https://cloud.google.com/kubernetes-engine/pricing>
+- Cloud Build pricing: <https://cloud.google.com/build/pricing>
+- Cloud Deploy pricing: <https://cloud.google.com/deploy/pricing>
 - Memorystore pricing: <https://cloud.google.com/memorystore/docs/redis/pricing>
 - Free tier usage limits: <https://cloud.google.com/free/docs/free-cloud-features#free-tier-usage-limits>
 

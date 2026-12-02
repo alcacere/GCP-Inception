@@ -13,61 +13,61 @@ migration guides and AWS's "7 Rs" use nearly the same list):
 | **Retire** | Remove what isn't needed any more | — | Less to run and secure |
 | **Retain** | Keep it where it is | — | — |
 
-**This project does rehost → replatform**, plus a few targeted **retire** decisions.
-It doesn't refactor WordPress itself: the application is the constant, and the
-infrastructure is what changes. That is the realistic scenario for a junior cloud
-engineer, who usually migrates applications they didn't write.
+**This project replatforms**, plus a few targeted **retire** decisions. It doesn't
+refactor WordPress itself: the application is the constant, and the infrastructure is
+what changes. That is the realistic scenario for a junior cloud engineer, who usually
+migrates applications they didn't write.
 
-Doing *both* rehost and replatform, instead of jumping straight to Cloud Run, is
-deliberate ([ADR 0002](adr/0002-phased-migration.md)):
+**Why there is no rehost step.** An earlier version of this plan first moved the Compose
+stack to a Compute Engine VM. The application already runs in containers, so it can go
+straight to a container platform, and a rented VM running Compose would add little to
+the original project ([ADR 0009](adr/0009-drop-the-rehost-phase.md)).
 
-1. Phase 1 gives a working cloud baseline quickly, which reduces risk.
-2. It practices the IaaS skills (VMs, images, disks, firewall, IAP) that the
-   certification and most job interviews cover.
-3. It produces a **measurable comparison** of cost, deploy time and operational
-   effort between the two phases.
+The migration happens once, to Cloud Run. GKE comes later as a **second runtime for the
+same images**, not as another migration ([ADR 0011](adr/0011-gke-autopilot-as-second-runtime.md)).
 
 ## Component mapping
 
-| Original component | Phase 1 (rehost) | Phase 2 (replatform) | Decision |
-|---|---|---|---|
-| Packer + preseed (Debian ISO) | Packer `googlecompute` builder from a public Debian image | Not needed (no VMs) | Google provides base images, so the ISO and preseed step disappears |
-| Vagrant + VirtualBox | Terraform `google_compute_instance` | Not needed | [ADR 0001](adr/0001-terraform-for-iac.md) |
-| Docker Compose | Compose on the VM | Cloud Run (service + sidecars) | Same images, a different scheduler |
-| NGINX (TLS + routing) | Unchanged container + Let's Encrypt | Load balancer (TLS, routing) + NGINX sidecar (FastCGI) | [ADR 0004](adr/0004-nginx-as-cloud-run-sidecar.md) |
-| Private two-tier CA | Let's Encrypt | Google-managed certificate | A public site needs publicly trusted certificates |
-| WordPress + PHP-FPM | Unchanged | Immutable image, uploads on Cloud Storage | Cloud Run file systems are ephemeral |
-| MariaDB | Unchanged container, data on a persistent disk | Cloud SQL for MySQL | [ADR 0003](adr/0003-cloud-sql-mysql.md) |
-| Redis | Unchanged container | Memorystore, optional | Cost-gated. WordPress works without it |
-| Docker secrets (`secrets/*.txt`) | Secret Manager → tmpfs files at boot | Secret Manager → Cloud Run secret volumes | The file-based contract is kept |
-| vsftpd | Retired | Retired | [ADR 0005](adr/0005-retire-ftp.md) |
-| Adminer | Kept, reachable only through an IAP tunnel | Retired in favour of Cloud SQL Studio (optionally Adminer behind IAP) | An admin UI must never be public |
-| Static site (darkhttpd) | Unchanged container | Backend bucket + Cloud CDN | No compute is needed for static files |
-| Prometheus + Blackbox | Replaced by a Grafana container reading Cloud Monitoring (Ops Agent + uptime checks), reached through IAP | Grafana on Cloud Run behind IAP + Cloud Monitoring uptime checks, alerts, SLOs | [ADR 0007](adr/0007-cloud-monitoring-over-self-hosted-prometheus.md), [ADR 0008](adr/0008-grafana-replaces-blackbox.md) |
-| `make` | `make` → Terraform/Packer | `make` + GitHub Actions | [ADR 0006](adr/0006-keyless-ci-with-wif.md) |
+| Original component | On Google Cloud | Decision |
+|---|---|---|
+| Packer + preseed, Vagrant + VirtualBox | Not needed: there are no VMs. Terraform creates everything | [ADR 0001](adr/0001-terraform-for-iac.md), [ADR 0009](adr/0009-drop-the-rehost-phase.md) |
+| Docker Compose | Cloud Run service with sidecars. Kubernetes manifests on GKE in Phase 3 | [ADR 0011](adr/0011-gke-autopilot-as-second-runtime.md) |
+| NGINX (TLS + routing) | Load balancer (TLS, routing) + NGINX container (FastCGI) | [ADR 0004](adr/0004-nginx-as-cloud-run-sidecar.md) |
+| Private two-tier CA | Google-managed certificate | A public site needs publicly trusted certificates |
+| WordPress + PHP-FPM | Immutable image, uploads on Cloud Storage | Container file systems are ephemeral |
+| MariaDB | Cloud SQL for MySQL | [ADR 0003](adr/0003-cloud-sql-mysql.md) |
+| Redis | Memorystore, optional | Cost-gated. WordPress works without it |
+| Docker secrets (`secrets/*.txt`) | Secret Manager, mounted as files | The file-based contract is kept |
+| vsftpd | Retired | [ADR 0005](adr/0005-retire-ftp.md) |
+| Adminer | Retired in favour of Cloud SQL Studio (optionally Adminer behind IAP) | An admin UI must never be public |
+| Static site (darkhttpd) | Backend bucket + Cloud CDN | No compute is needed for static files |
+| Prometheus + Blackbox | Cloud Monitoring uptime checks, alerts, SLOs and dashboards | [ADR 0007](adr/0007-cloud-monitoring-over-self-hosted-prometheus.md), [ADR 0012](adr/0012-native-monitoring-dashboards.md) |
+| `make` | `make` + Cloud Build + Cloud Deploy | [ADR 0010](adr/0010-cloud-build-for-delivery.md) |
 
 ## Risks and how the plan handles them
 
 | Risk | Mitigation |
 |---|---|
 | Unexpected bill | A budget is set before anything else. Expensive resources are toggles. `make destroy` exists from day one. See [13](13-cost-management.md) |
-| Data loss during the MariaDB → Cloud SQL move | Dump and restore with checksum verification, while the Phase 1 stack keeps running until Phase 2 is verified (see [09](09-data-tier.md)) |
+| Data loss during the MariaDB → Cloud SQL move | Dump and restore with checksum verification, while the local Inception stack is kept until the new platform is verified (see [09](09-data-tier.md)) |
 | WordPress writes to its own disk (plugins, uploads) | Immutable image for code. Only `uploads/` is writable, and it goes to Cloud Storage |
+| GKE cluster left running after a session | Separate Terraform state and `make gke-down`, checked against the billing report |
 | Cold starts on Cloud Run | `min-instances=0` in dev, documented trade-off. Startup CPU boost |
 | Locking myself out (IAM mistakes) | Bootstrap keeps my user as project Owner. Deployer permissions are added only through Terraform |
 | Secrets leaking into Terraform state | Terraform creates the *secret containers* only. Values are added out-of-band (see [05](05-identity-and-security.md)) |
 
-## Migration steps for the data (Phase 1 → Phase 2)
+## Migration steps for the data (local stack → Google Cloud)
 
 ```
-1. Freeze writes    WordPress maintenance mode on the Phase 1 stack
+1. Freeze writes    WordPress maintenance mode on the local stack
 2. Export           mariadb-dump --single-transaction --routines --triggers wordpress
 3. Upload           gcloud storage cp dump.sql.gz gs://<project>-migration/
 4. Import           gcloud sql import sql <instance> gs://…/dump.sql.gz --database=wordpress
 5. Media            gcloud storage rsync -r wp-content/uploads gs://<project>-uploads/
 6. Verify           row counts per table + a checksum of the uploads, compared on both sides
-7. Cut over         Point DNS at the load balancer (low TTL set 24 h before)
-8. Keep Phase 1     for a rollback window, then terraform destroy -target=module.vm
+7. Rewrite URLs     wp search-replace from the old domain to the new one (Cloud Run job)
+8. Go live          make smoke, then publish the DNS record
+9. Keep the source  the local stack and the dump stay until a backup restore has been tested
 ```
 
 ## References

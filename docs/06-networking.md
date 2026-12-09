@@ -10,11 +10,7 @@ VPC "inception" (custom mode, global)
 ├── private service access range 10.20.0.0/16        ← peered to Google's producer network
 │     ├── Cloud SQL (private IP)
 │     └── Memorystore (optional)
-├── subnet gke          10.30.0.0/22  europe-west1   ← Phase 3: private nodes
-│     ├── pods          10.40.0.0/16  (secondary range)
-│     └── services      10.50.0.0/20  (secondary range)
-├── Cloud Router + Cloud NAT                          ← Phase 3: outbound internet for private nodes
-└── firewall: implied deny ingress; GKE adds only the load balancer health checks
+└── firewall: implied deny ingress, no allow rules needed
 ```
 
 ---
@@ -35,8 +31,6 @@ firewall rules, is deleted in bootstrap.
 |---|---|
 | `10.10.0.0/24` | `run-egress` subnet (Cloud Run instances take IPs from it with Direct VPC egress) |
 | `10.20.0.0/16` | Allocated range for private service access (Cloud SQL, Memorystore) |
-| `10.30.0.0/22` | `gke` subnet for cluster nodes (Phase 3) |
-| `10.40.0.0/16`, `10.50.0.0/20` | Secondary ranges for Pods and Services (Phase 3) |
 
 **References**
 - VPC overview: <https://cloud.google.com/vpc/docs/vpc>
@@ -52,46 +46,28 @@ select targets by **network tag** or **service account**. Every VPC has an impli
 
 **How this project will implement it.** The main platform needs **no ingress rules**. The
 load balancer reaches Cloud Run through a serverless NEG, not through the VPC, so the
-implied deny stays untouched. In Phase 3 the GKE Gateway controller creates the rules for
-Google's load balancer and health check ranges. Inside the cluster, **NetworkPolicy**
-does the same job: deny by default, then allow only the load balancer to reach NGINX.
+implied deny stays untouched. Knowing *why* no rule is needed (serverless NEGs don't use
+VPC health checks) is worth more than writing a rule by habit.
 
 **References**
 - VPC firewall rules: <https://cloud.google.com/firewall/docs/firewalls>
 - Health check source ranges: <https://cloud.google.com/load-balancing/docs/health-check-concepts#ip-ranges>
-- GKE network policies: <https://cloud.google.com/kubernetes-engine/docs/how-to/network-policy>
 
 ---
 
-## Cloud NAT (Phase 3)
+## Cloud NAT (not used, but worth knowing)
 
 **What it is.** Lets resources **without external IPs** open outbound connections
 without accepting inbound ones. It is a managed, software-defined service configured on
 a Cloud Router, not a VM.
 
-**Why here.** GKE nodes are private, so Pods need NAT to reach the public internet (for
-example the WordPress.org API). Cloud Run doesn't need it, because only private ranges go
-through the VPC. NAT is created and destroyed with the cluster.
+**Why it is not needed here.** With `egress = PRIVATE_RANGES_ONLY`, only traffic to private
+IPs goes through the VPC, so Cloud Run reaches the public internet (for example the
+WordPress.org API) without NAT. NAT would be needed if all egress went through the VPC, for
+example to give outbound traffic a fixed IP. It is a common exam topic.
 
 **References**
 - Cloud NAT overview: <https://cloud.google.com/nat/docs/overview>
-
----
-
-## GKE networking (Phase 3)
-
-**What it is.** In a **VPC-native** cluster, Pods and Services get IPs from secondary
-ranges of the subnet, so a Pod can reach Cloud SQL's private IP directly. The **Gateway
-API** is the successor to Ingress: a `Gateway` describes the load balancer and an
-`HTTPRoute` sends traffic to a Service.
-
-**How this project will implement it.** Autopilot clusters are always VPC-native. The
-control plane is reached through its DNS-based endpoint, which is protected by IAM, so
-Cloud Deploy can reach it without opening an IP range (to validate in Phase 3).
-
-**References**
-- VPC-native clusters: <https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips>
-- Gateway API on GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api>
 
 ---
 
@@ -144,8 +120,7 @@ the VPC, and everything else uses Cloud Run's normal internet path.
 `A` record pointing at the load balancer IP. The domain registrar's NS records are
 set to the zone's name servers.
 
-**Records.** The apex name and `preview` point at the main load balancer. `gke` points at
-the Gateway and exists only while the cluster does.
+**Records.** The apex name and `preview` point at the load balancer.
 
 **References**
 - Cloud DNS overview: <https://cloud.google.com/dns/docs/overview>

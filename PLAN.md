@@ -5,14 +5,24 @@ This plan moves Inception to GCP in phases. Each phase ends in a working, demons
 and the docs are updated.
 
 The migration is a **replatform**: the application stays the same and goes straight
-from the local VM to managed container platforms, first Cloud Run, then GKE. The
+from the local VM to **Cloud Run**, Google Cloud's serverless container platform. The
 reasoning is in [docs/02-migration-strategy.md](docs/02-migration-strategy.md).
+
+This project is about **learning the cloud basics properly**: projects and billing, IAM,
+VPC networking, managed databases, load balancing, infrastructure as code, delivery,
+monitoring and cost. Kubernetes is out of scope ([ADR 0013](docs/adr/0013-cloud-run-only.md)).
+Each phase starts with a short list of concepts to study before writing any code, and the
+phase is not done until I can explain them without notes.
 
 ---
 
 ## Phase 0 · Foundations
 
 **Goal:** a safe, cost-controlled GCP environment that Terraform and Cloud Build can work in.
+
+**Study first:** the resource hierarchy (organization, folders, projects), billing accounts
+and budgets, IAM (principals, roles, policies, service accounts), APIs and quotas,
+Terraform state and providers.
 
 - [ ] Create a GCP project (`inception-gcp-<suffix>`) and link billing
 - [ ] **Budget with alerts** at 50 / 90 / 100 % *before anything else is deployed*
@@ -41,6 +51,11 @@ Docs: [03](docs/03-gcp-foundations.md), [04](docs/04-infrastructure-as-code.md),
 
 **Goal:** the site running on managed services, keeping the Inception principles: one
 process per container, a single TLS entry point, secrets as files, a private data tier.
+
+**Study first:** VPCs, subnets and firewall rules, private services access, the Cloud Run
+model (services, revisions, instances, concurrency, scale to zero), Cloud SQL, the parts of
+an Application Load Balancer (forwarding rule, proxy, URL map, backend service, NEG),
+TLS certificates and DNS, Cloud Logging and Cloud Monitoring.
 
 - [ ] Terraform `network` module: custom VPC, subnet, private service access
 - [ ] **Cloud SQL for MySQL** with private IP only, automated backups and PITR
@@ -74,6 +89,10 @@ Docs: [06](docs/06-networking.md), [07](docs/07-edge-load-balancing-tls.md), [08
 
 **Goal:** turn the deployment into a pipeline anyone could operate.
 
+**Study first:** Cloud Build (triggers, steps, service accounts, approvals), Artifact
+Registry and image digests, Cloud Run traffic splitting and revision tags, environments
+from shared Terraform modules, backup and restore.
+
 - [ ] **GitHub Actions** (lint only): ShellCheck, hadolint, `terraform fmt/validate`, tflint,
       Trivy config, gitleaks
 - [ ] **Cloud Build** on pull requests: image build, Trivy image scan, `terraform plan`
@@ -93,37 +112,11 @@ Docs: [10](docs/10-ci-cd.md), [12](docs/12-operations-runbook.md)
 
 ---
 
-## Phase 3 · GKE Autopilot
-
-**Goal:** run the **same images** on Kubernetes and compare it with Cloud Run using
-measured numbers. The cluster exists only during work and demo sessions.
-
-- [ ] `infra/envs/gke/`: Autopilot cluster with its own Terraform state, so it can be
-      destroyed without touching the main platform
-- [ ] Kubernetes manifests with Kustomize (`k8s/base`, `k8s/overlays/{dev,prod}`): Deployment
-      (NGINX + PHP-FPM in one Pod), Service, HPA, PodDisruptionBudget, NetworkPolicy
-- [ ] Startup, readiness and liveness probes; CPU and memory requests for both containers
-- [ ] Workload Identity Federation for GKE, and secrets as files with the Secret Manager add-on
-- [ ] Uploads through the Cloud Storage FUSE CSI driver
-- [ ] Gateway API with the managed certificate, SSL policy and Cloud Armor, on `gke.${DOMAIN}`
-- [ ] A separate `wordpress_gke` database and uploads bucket, so the two platforms never share writes
-- [ ] **Cloud Deploy** pipeline: `dev` → approval → `prod` (two namespaces in one cluster)
-
-**Definition of done**
-- The image digests running on GKE are the ones running on Cloud Run
-- Deleting a Pod under load causes no failed requests
-- A bad release is rolled back with Cloud Deploy
-- The comparison table in [08](docs/08-compute-and-containers.md) is filled in with measured values
-- `make gke-down` removes the cluster and its load balancer, checked in the billing report
-
-Docs: [06](docs/06-networking.md), [08](docs/08-compute-and-containers.md), [10](docs/10-ci-cd.md), [13](docs/13-cost-management.md)
-
----
-
-## Phase 4 · Stretch goals (pick by interest)
+## Phase 3 · Stretch goals (pick by interest)
 
 - [ ] Binary Authorization (deploy only images that Cloud Build built)
-- [ ] Managed Service for Prometheus on GKE, to reuse the original PromQL alert rules
+- [ ] Cloud Run function as a budget kill switch (see [13](docs/13-cost-management.md))
+- [ ] Adminer behind Identity-Aware Proxy
 - [ ] Private Service Connect for Cloud SQL
 - [ ] Organization policy constraints (requires an organization)
 - [ ] Google Cloud Associate Cloud Engineer certification (see [14](docs/14-best-practices-and-roadmap.md))
@@ -146,7 +139,9 @@ Docs: [06](docs/06-networking.md), [08](docs/08-compute-and-containers.md), [10]
 |---|---|---|
 | 2026-12-02 | No Compute Engine phase | [ADR 0009](docs/adr/0009-drop-the-rehost-phase.md) |
 | 2026-12-02 | Cloud Build deploys, GitHub Actions only lints | [ADR 0010](docs/adr/0010-cloud-build-for-delivery.md) |
-| 2026-12-02 | GKE Autopilot is a full phase next to Cloud Run | [ADR 0011](docs/adr/0011-gke-autopilot-as-second-runtime.md) |
+| 2026-12-02 | GKE Autopilot is a full phase next to Cloud Run (superseded) | [ADR 0011](docs/adr/0011-gke-autopilot-as-second-runtime.md) |
 | 2026-12-02 | Native Cloud Monitoring dashboards, no Grafana | [ADR 0012](docs/adr/0012-native-monitoring-dashboards.md) |
 
-The analysis behind them is in [FEEDBACK-ANALYSIS.md](FEEDBACK-ANALYSIS.md).
+| 2026-12-09 | Cloud Run only, no Kubernetes in this project | [ADR 0013](docs/adr/0013-cloud-run-only.md) |
+
+The analysis behind the 2026-12-02 decisions is in [FEEDBACK-ANALYSIS.md](FEEDBACK-ANALYSIS.md).

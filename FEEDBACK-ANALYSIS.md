@@ -7,7 +7,8 @@
 1. Drop Phase 1 (Compute Engine): **yes**, without the optional IaaS lab.
    [ADR 0009](docs/adr/0009-drop-the-rehost-phase.md)
 2. CI/CD: **hybrid**. [ADR 0010](docs/adr/0010-cloud-build-for-delivery.md)
-3. GKE: **add as a phase**. [ADR 0011](docs/adr/0011-gke-autopilot-as-second-runtime.md)
+3. GKE: **add as a phase**. [ADR 0011](docs/adr/0011-gke-autopilot-as-second-runtime.md).
+   Reversed on 2026-12-09: this project is Cloud Run only. [ADR 0013](docs/adr/0013-cloud-run-only.md)
 4. Grafana: **remove**, not kept as a stretch goal. [ADR 0012](docs/adr/0012-native-monitoring-dashboards.md)
 
 One detail changed while applying them: Cloud Build private pools are **not** used,

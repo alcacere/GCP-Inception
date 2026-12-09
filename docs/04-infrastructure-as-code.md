@@ -12,9 +12,6 @@ infra/envs/dev   (state in gs://<project>-tfstate/envs/dev)
    │  calls modules: network, iam, secrets, database, run-service, edge, observability…
    ▼
 GCP project
-   ▲
-   │  reads the network and database outputs of envs/dev
-infra/envs/gke   (state in gs://<project>-tfstate/envs/gke, Phase 3)
 ```
 
 ---
@@ -111,10 +108,6 @@ module "database" {
 - Every input has a `description` and a `type`, and validated where possible.
 - Expensive resources use a feature flag: `count = var.enable_cache ? 1 : 0`.
 - Version-pin providers in `envs/*` (`required_providers` + `.terraform.lock.hcl` committed).
-
-**Why GKE has its own state.** The cluster is created and destroyed often. With separate
-state, `make gke-down` can't touch the database or the main site. Kubernetes objects
-are not in Terraform: Kustomize describes them and Cloud Deploy applies them.
 
 **Quality tools (run in CI):** `terraform fmt -check`, `terraform validate`, `tflint`
 with the Google ruleset, and an IaC security scanner (Trivy `config` or Checkov).

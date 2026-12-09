@@ -1,7 +1,7 @@
 # Sources
 
 Every reference used in this documentation, grouped by topic. All links were checked
-on 2026-12-02. Official documentation is preferred over blog posts. When the two
+on 2026-12-09. Official documentation is preferred over blog posts. When the two
 disagree, the official page wins.
 
 ## The original project
@@ -49,8 +49,6 @@ disagree, the official page wins.
 - WIF with deployment pipelines: <https://cloud.google.com/iam/docs/workload-identity-federation-with-deployment-pipelines>
 - Secret Manager: <https://cloud.google.com/secret-manager/docs/overview>
 - Secret Manager best practices: <https://cloud.google.com/secret-manager/docs/best-practices>
-- Secret Manager add-on for GKE: <https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component>
-- Workload Identity Federation for GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity>
 - Identity-Aware Proxy: <https://cloud.google.com/iap/docs/concepts-overview>
 - Cloud Audit Logs: <https://cloud.google.com/logging/docs/audit>
 
@@ -63,8 +61,6 @@ disagree, the official page wins.
 - Cloud DNS: <https://cloud.google.com/dns/docs/overview>
 - Cloud Run Direct VPC egress: <https://cloud.google.com/run/docs/configuring/vpc-direct-vpc>
 - Cloud Run VPC options compared: <https://cloud.google.com/run/docs/configuring/connecting-vpc>
-- VPC-native GKE clusters: <https://cloud.google.com/kubernetes-engine/docs/concepts/alias-ips>
-- GKE network policies: <https://cloud.google.com/kubernetes-engine/docs/how-to/network-policy>
 
 ## Edge
 - Application Load Balancer: <https://cloud.google.com/load-balancing/docs/https>
@@ -82,8 +78,6 @@ disagree, the official page wins.
 - Cloud Armor rate limiting: <https://cloud.google.com/armor/docs/rate-limiting-overview>
 - Cloud CDN: <https://cloud.google.com/cdn/docs/overview>
 - Static website on Cloud Storage: <https://cloud.google.com/storage/docs/hosting-static-website>
-- Gateway API on GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api>
-- Gateway policies on GKE: <https://cloud.google.com/kubernetes-engine/docs/how-to/configure-gateway-resources>
 
 ## Compute and containers
 - Artifact Registry: <https://cloud.google.com/artifact-registry/docs/overview>
@@ -98,10 +92,6 @@ disagree, the official page wins.
 - Rollouts and rollbacks: <https://cloud.google.com/run/docs/rollouts-rollbacks-traffic-migration>
 - Cloud Run jobs: <https://cloud.google.com/run/docs/create-jobs>
 - Cloud Run known issues: <https://docs.cloud.google.com/run/docs/known-issues>
-- GKE Autopilot: <https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview>
-- Cloud Storage FUSE CSI driver: <https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/cloud-storage-fuse-csi-driver>
-- Kubernetes documentation: <https://kubernetes.io/docs/home/>
-- Kustomize: <https://kubectl.docs.kubernetes.io/references/kustomize/>
 
 ## Data
 - Cloud SQL for MySQL: <https://cloud.google.com/sql/docs/mysql>
@@ -131,8 +121,6 @@ disagree, the official page wins.
 - Default build service account change: <https://docs.cloud.google.com/build/docs/cloud-build-service-account-updates>
 - Build approvals: <https://cloud.google.com/build/docs/securing-builds/gate-builds-on-approval>
 - Build provenance: <https://cloud.google.com/build/docs/securing-builds/generate-validate-build-provenance>
-- Cloud Deploy: <https://cloud.google.com/deploy/docs/overview>
-- Cloud Deploy → GKE: <https://cloud.google.com/deploy/docs/deploy-app-gke>
 - Binary Authorization: <https://cloud.google.com/binary-authorization/docs/overview>
 - Trivy: <https://trivy.dev/latest/docs/>
 - hadolint: <https://github.com/hadolint/hadolint>
@@ -168,7 +156,6 @@ disagree, the official page wins.
 - Cloud SQL pricing: <https://cloud.google.com/sql/pricing>
 - GKE pricing: <https://cloud.google.com/kubernetes-engine/pricing>
 - Cloud Build pricing: <https://cloud.google.com/build/pricing>
-- Cloud Deploy pricing: <https://cloud.google.com/deploy/pricing>
 - Load balancing pricing: <https://cloud.google.com/vpc/network-pricing#lb>
 - Cloud Armor pricing: <https://cloud.google.com/armor/pricing>
 - Memorystore pricing: <https://cloud.google.com/memorystore/docs/redis/pricing>

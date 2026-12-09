@@ -23,15 +23,15 @@ stack to a Compute Engine VM. The application already runs in containers, so it 
 straight to a container platform, and a rented VM running Compose would add little to
 the original project ([ADR 0009](adr/0009-drop-the-rehost-phase.md)).
 
-The migration happens once, to Cloud Run. GKE comes later as a **second runtime for the
-same images**, not as another migration ([ADR 0011](adr/0011-gke-autopilot-as-second-runtime.md)).
+The migration happens once, to Cloud Run. Kubernetes is out of scope: one small site
+doesn't need it, and this project is about the cloud basics ([ADR 0013](adr/0013-cloud-run-only.md)).
 
 ## Component mapping
 
 | Original component | On Google Cloud | Decision |
 |---|---|---|
 | Packer + preseed, Vagrant + VirtualBox | Not needed: there are no VMs. Terraform creates everything | [ADR 0001](adr/0001-terraform-for-iac.md), [ADR 0009](adr/0009-drop-the-rehost-phase.md) |
-| Docker Compose | Cloud Run service with sidecars. Kubernetes manifests on GKE in Phase 3 | [ADR 0011](adr/0011-gke-autopilot-as-second-runtime.md) |
+| Docker Compose | Cloud Run service with an ingress container and a sidecar | [ADR 0013](adr/0013-cloud-run-only.md) |
 | NGINX (TLS + routing) | Load balancer (TLS, routing) + NGINX container (FastCGI) | [ADR 0004](adr/0004-nginx-as-cloud-run-sidecar.md) |
 | Private two-tier CA | Google-managed certificate | A public site needs publicly trusted certificates |
 | WordPress + PHP-FPM | Immutable image, uploads on Cloud Storage | Container file systems are ephemeral |
@@ -42,7 +42,7 @@ same images**, not as another migration ([ADR 0011](adr/0011-gke-autopilot-as-se
 | Adminer | Retired in favour of Cloud SQL Studio (optionally Adminer behind IAP) | An admin UI must never be public |
 | Static site (darkhttpd) | Backend bucket + Cloud CDN | No compute is needed for static files |
 | Prometheus + Blackbox | Cloud Monitoring uptime checks, alerts, SLOs and dashboards | [ADR 0007](adr/0007-cloud-monitoring-over-self-hosted-prometheus.md), [ADR 0012](adr/0012-native-monitoring-dashboards.md) |
-| `make` | `make` + Cloud Build + Cloud Deploy | [ADR 0010](adr/0010-cloud-build-for-delivery.md) |
+| `make` | `make` + Cloud Build | [ADR 0010](adr/0010-cloud-build-for-delivery.md) |
 
 ## Risks and how the plan handles them
 
@@ -51,7 +51,6 @@ same images**, not as another migration ([ADR 0011](adr/0011-gke-autopilot-as-se
 | Unexpected bill | A budget is set before anything else. Expensive resources are toggles. `make destroy` exists from day one. See [13](13-cost-management.md) |
 | Data loss during the MariaDB → Cloud SQL move | Dump and restore with checksum verification, while the local Inception stack is kept until the new platform is verified (see [09](09-data-tier.md)) |
 | WordPress writes to its own disk (plugins, uploads) | Immutable image for code. Only `uploads/` is writable, and it goes to Cloud Storage |
-| GKE cluster left running after a session | Separate Terraform state and `make gke-down`, checked against the billing report |
 | Cold starts on Cloud Run | `min-instances=0` in dev, documented trade-off. Startup CPU boost |
 | Locking myself out (IAM mistakes) | Bootstrap keeps my user as project Owner. Deployer permissions are added only through Terraform |
 | Secrets leaking into Terraform state | Terraform creates the *secret containers* only. Values are added out-of-band (see [05](05-identity-and-security.md)) |

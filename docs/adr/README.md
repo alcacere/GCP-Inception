@@ -20,8 +20,9 @@ Format: [Michael Nygard's template](https://cognitect.com/blog/2011/11/15/docume
 | [0008](0008-grafana-replaces-blackbox.md) | Grafana replaces Blackbox Exporter and the Prometheus UI | Superseded by [0012](0012-native-monitoring-dashboards.md) |
 | [0009](0009-drop-the-rehost-phase.md) | Drop the Compute Engine rehost phase | Accepted |
 | [0010](0010-cloud-build-for-delivery.md) | Cloud Build delivers, GitHub Actions only lints | Accepted |
-| [0011](0011-gke-autopilot-as-second-runtime.md) | Add GKE Autopilot as a second runtime | Accepted |
+| [0011](0011-gke-autopilot-as-second-runtime.md) | Add GKE Autopilot as a second runtime | Superseded by [0013](0013-cloud-run-only.md) |
 | [0012](0012-native-monitoring-dashboards.md) | Native Cloud Monitoring dashboards instead of Grafana | Accepted |
+| [0013](0013-cloud-run-only.md) | Cloud Run only: no Kubernetes in this project | Accepted |
 
 "Proposed" means the decision depends on something that will be validated during
 implementation (here: sidecar startup behaviour with PHP-FPM).

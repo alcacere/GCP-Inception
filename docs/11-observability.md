@@ -13,7 +13,7 @@ The split of responsibilities:
 
 ```
   Uptime checks (several regions) ────────────┐
-  Cloud Run / Cloud SQL / LB / GKE metrics ───┼──► Cloud Monitoring ──► alert policies, SLOs ──► email
+  Cloud Run / Cloud SQL / LB metrics ─────────┼──► Cloud Monitoring ──► alert policies, SLOs ──► email
   Log-based metrics ──────────────────────────┘          │
         ▲                                                └──► dashboards (JSON in git, Terraform)
         │
@@ -37,7 +37,7 @@ The split of responsibilities:
 
 ## Cloud Logging
 
-**What it is.** Central log storage. Every Cloud Run and GKE container's stdout/stderr, every
+**What it is.** Central log storage. Every Cloud Run container's stdout/stderr, every
 load balancer request (if logging is on for the backend service), every Cloud SQL
 error log, and every admin API call (audit logs) end up here. Logs are queried with
 the Logging query language and routed by **sinks** to buckets, BigQuery or Pub/Sub.
@@ -145,7 +145,6 @@ up as drift in the next `terraform plan`.
 | SLO | SLI over 28 days, remaining error budget, burn rate |
 | Security | Cloud Armor allow/deny counts by rule, secret access events (log-based metrics) |
 | Cost proxy | Cloud Run billable instance time, LB data processed (see [13](13-cost-management.md)) |
-| GKE (Phase 3) | Pod CPU and memory against requests, restarts, replica count, Gateway latency |
 
 **References**
 - Cloud Monitoring dashboards: <https://cloud.google.com/monitoring/dashboards>
@@ -166,14 +165,3 @@ most, and who read which secret. PHP errors are logged in a format Error Reporti
 **References**
 - Log Analytics: <https://cloud.google.com/logging/docs/log-analytics>
 - Error Reporting: <https://cloud.google.com/error-reporting/docs>
-
----
-
-## Optional: Managed Service for Prometheus
-
-To show continuity with the original project, Google Cloud Managed Service for
-Prometheus can collect Prometheus metrics and evaluate the original PromQL rules. Managed
-collection is built into GKE Autopilot, so this fits Phase 3's cluster. It is a Phase 4 item.
-
-**References**
-- Managed Service for Prometheus: <https://cloud.google.com/stackdriver/docs/managed-prometheus>

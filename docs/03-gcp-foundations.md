@@ -68,7 +68,6 @@ free. Using it is not.
 compute  run  sqladmin  servicenetworking  secretmanager  artifactregistry
 cloudbuild  pubsub  iam  iamcredentials  cloudresourcemanager  dns
 monitoring  logging  certificatemanager  storage
-container  clouddeploy   (Phase 3)
 redis                    (only when the cache is enabled)
 iap                      (only for the optional Adminer exercise)
 ```

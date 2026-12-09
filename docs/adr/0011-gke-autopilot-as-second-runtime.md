@@ -1,6 +1,6 @@
 # 0011 · Add GKE Autopilot as a second runtime, next to Cloud Run
 
-**Status:** Accepted (2026-12-02)
+**Status:** Superseded by [0013](0013-cloud-run-only.md) on 2026-12-09 (accepted 2026-12-02)
 
 ## Context
 GKE was a stretch goal. The reviewer described it as the more professional way to

@@ -84,68 +84,42 @@ boost on, ingress `internal-and-cloud-load-balancing`.
 
 ---
 
-## GKE Autopilot (Phase 3, the second runtime)
+## From Compose to Cloud Run
 
-**What it is.** Managed Kubernetes where Google also manages the nodes. You deploy Pods
-and pay for the CPU and memory they request.
+Most of what Inception taught has a direct equivalent:
 
-**Why here.** Kubernetes is the container skill that carries over to other clouds and
-on-premises. Running the **same images** on both platforms also gives an honest
-comparison. Cloud Run stays the main runtime, because one small site doesn't need a
-cluster ([ADR 0011](adr/0011-gke-autopilot-as-second-runtime.md)).
-
-**From Compose to Kubernetes.** Most of what Inception taught has a direct equivalent:
-
-| Docker Compose (original) | Cloud Run | GKE |
-|---|---|---|
-| Service | Service + revision | Deployment + Service |
-| NGINX and PHP-FPM containers | Ingress container + sidecar | Two containers in one Pod, talking over `localhost` |
-| `healthcheck` | Startup and liveness probes | Startup, readiness and liveness probes |
-| `depends_on: service_healthy` | Container dependency | Readiness probe: no traffic until ready |
-| `restart: unless-stopped` | Automatic | Deployment controller |
-| `secrets:` → `/run/secrets` | Secret volume mount | Secret Manager add-on (`SecretProviderClass`), also files |
-| Named volume for uploads | Cloud Storage volume mount | Cloud Storage FUSE CSI driver |
-| Bridge network | Nothing exposed but the ingress container | NetworkPolicy |
-| `ports: 443` on NGINX | Load balancer | Gateway API (creates a load balancer) |
-
-**How this project will implement it**
-
-| Concern | Decision |
+| Docker Compose (original) | Cloud Run |
 |---|---|
-| Cluster | One Autopilot cluster in `infra/envs/gke`, with its own Terraform state. Private nodes, and Cloud NAT for outbound traffic |
-| Manifests | Kustomize: `k8s/base` plus `overlays/dev` and `overlays/prod` |
-| Identity | Workload Identity Federation for GKE: the Kubernetes service account gets IAM roles directly, with no keys |
-| Scaling | HPA on CPU, 2 to 4 replicas, and a PodDisruptionBudget of at least 1 available |
-| Entry point | Gateway on `gke.${DOMAIN}` with the same certificate, SSL policy and Cloud Armor rules |
-| Data | Same Cloud SQL instance, separate `wordpress_gke` database and uploads bucket. `WP_HOME` and `WP_SITEURL` come from the environment |
-| Delivery | Cloud Deploy ([10](10-ci-cd.md)) |
-| Lifetime | `make gke-up` before a session, `make gke-down` after it ([13](13-cost-management.md)) |
+| Service | Service + revision (an immutable snapshot of the configuration) |
+| NGINX and PHP-FPM containers | Ingress container + sidecar, talking over `localhost` |
+| `healthcheck` | Startup and liveness probes |
+| `depends_on: service_healthy` | Container dependency + startup probe |
+| `restart: unless-stopped` | Automatic: a failed instance is replaced |
+| `secrets:` → `/run/secrets` | Secret volume mount, also files |
+| Named volume for uploads | Cloud Storage volume mount |
+| Bridge network | Nothing exposed but the ingress container |
+| `ports: 443` on NGINX | Load balancer + serverless NEG |
 
-**References**
-- Autopilot overview: <https://cloud.google.com/kubernetes-engine/docs/concepts/autopilot-overview>
-- Gateway API on GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api>
-- Workload Identity Federation for GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/workload-identity>
-- Secret Manager add-on: <https://docs.cloud.google.com/secret-manager/docs/secret-manager-managed-csi-component>
-- Cloud Storage FUSE CSI driver: <https://cloud.google.com/kubernetes-engine/docs/how-to/persistent-volumes/cloud-storage-fuse-csi-driver>
-- Kubernetes documentation: <https://kubernetes.io/docs/home/>
-- Kustomize: <https://kubectl.docs.kubernetes.io/references/kustomize/>
+**Why not Kubernetes.** One small site, a few requests per minute, and one developer:
+Cloud Run runs it with no cluster to size, upgrade or pay for while idle. Kubernetes is a
+deliberate non-goal of this project ([ADR 0013](adr/0013-cloud-run-only.md)).
 
 ---
 
-## Comparison to fill in after Phases 1 and 3
+## Comparison to fill in after Phase 1
 
 This table is one of the project's deliverables. It is filled in with measured
 numbers, not guesses:
 
-| Metric | Original (local VM) | Cloud Run | GKE Autopilot |
-|---|---|---|---|
-| Monthly cost, idle | €0 (my laptop) | | |
-| Monthly cost, light traffic | €0 (my laptop) | | |
-| Time from clone to working site | | | |
-| Time to deploy a code change | | | |
-| Time to roll back | | | |
-| p95 latency under the same load test | | | |
-| Cold-start latency | — | | — (replicas always running) |
-| Things I have to patch | Host OS, all images | Images only | Images, plus cluster upgrade windows |
-| Lines of deployment config | | | |
-| What happens when an instance dies | Service is down until restarted | Replaced automatically | Replaced automatically, other replicas serve |
+| Metric | Original (local VM) | Cloud Run |
+|---|---|---|
+| Monthly cost, idle | €0 (my laptop) | |
+| Monthly cost, light traffic | €0 (my laptop) | |
+| Time from clone to working site | | |
+| Time to deploy a code change | | |
+| Time to roll back | | |
+| p95 latency under the same load test | | |
+| Cold-start latency | — | |
+| Things I have to patch | Host OS, all images | Images only |
+| Lines of deployment config | | |
+| What happens when an instance dies | Service is down until restarted | Replaced automatically |

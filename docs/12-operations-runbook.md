@@ -7,7 +7,7 @@
 
 1. A Google account with a Cloud Billing account (free trial if available).
 2. A domain name, with its NS records pointed at Cloud DNS after the first apply.
-3. Local tools: `gcloud`, `terraform` (or `tofu`), `docker`, `make`, `kubectl` (Phase 3).
+3. Local tools: `gcloud`, `terraform` (or `tofu`), `docker`, `make`.
 4. `gcloud auth login` and `gcloud auth application-default login`.
 
 ## Deploy from a fresh clone
@@ -71,30 +71,6 @@ gcloud run services update-traffic wordpress --region ${REGION} --to-revisions=<
 terraform -chdir=infra/envs/dev apply -replace='module.wordpress.google_cloud_run_v2_service.this'
 ```
 
-## GKE sessions (Phase 3)
-
-```sh
-make gke-up                                   # terraform apply in infra/envs/gke
-gcloud container clusters get-credentials inception-gke --region ${REGION} --dns-endpoint
-kubectl -n prod get pods,svc,hpa,gateway      # everything Ready / Programmed
-
-# The same digests run on both platforms
-kubectl -n prod get deploy wordpress -o jsonpath='{.spec.template.spec.containers[*].image}'
-gcloud run services describe wordpress --region ${REGION} \
-  --format='value(spec.template.spec.containers[].image)'
-
-# Self-healing: delete one Pod while a load test runs, and expect no failed requests
-kubectl -n prod delete "$(kubectl -n prod get pod -l app=wordpress -o name | head -1)"
-
-make gke-down                                 # delete the Gateway first, then the cluster
-gcloud container clusters list                # empty
-gcloud compute forwarding-rules list          # only the main load balancer
-```
-
-The Gateway's load balancer is created by Kubernetes, not Terraform. `make gke-down`
-deletes the Gateway and waits before destroying the cluster. Otherwise the load balancer
-could be left behind and keep costing money.
-
 ## Day-2 operations
 
 | Task | Command / procedure |
@@ -103,8 +79,6 @@ could be left behind and keep costing money.
 | Change a dashboard | Edit in the console → copy its JSON → commit to `infra/modules/observability/dashboards/` → PR → apply |
 | Follow a build | `gcloud builds log --stream <build-id> --region ${REGION}` |
 | Approve an infrastructure change | Cloud Build → History → *Approve*, or `gcloud builds approve <build-id>` |
-| Promote on GKE | `gcloud deploy releases promote --release=<release> --delivery-pipeline=wordpress --region=${REGION}` |
-| Roll back on GKE | `gcloud deploy targets rollback prod --delivery-pipeline=wordpress --region=${REGION}` |
 | Database shell | Cloud SQL Studio (console), or `gcloud sql connect` through the Auth Proxy |
 | Rotate a secret | `make secrets ROTATE=db-password` → new version → update the DB user → new Cloud Run revision → disable the old version |
 | Restore the database to a point in time | `gcloud sql instances clone inception-dev-sql inception-dev-sql-restore --point-in-time=<RFC3339>` |
@@ -114,7 +88,6 @@ could be left behind and keep costing money.
 ## Teardown (cost safety net)
 
 ```sh
-make gke-down            # first, if the cluster is up
 make destroy ENV=dev     # terraform destroy for envs/dev
 # Bootstrap resources (state bucket, build SAs, triggers) stay on purpose. Remove them with:
 make destroy-bootstrap   # asks for confirmation
@@ -134,8 +107,6 @@ Then check the **Billing → Reports** page the next day, filtered by the `proje
 | `PERMISSION_DENIED` in a build | The build SA is missing a role, or `iam.serviceAccountUser` on the workload SA | Build log, the trigger's `serviceAccount`, the SA's IAM bindings |
 | Creating a trigger fails with `INVALID_ARGUMENT` | No service account was set on the trigger | Set `service_account` in the Terraform trigger resource |
 | Smoke test fails but the revision is healthy | The `preview` tag or its NEG points at the wrong revision | `gcloud run services describe wordpress`, the URL map |
-| Pod stuck in `ContainerCreating` (Phase 3) | Secret or bucket mount refused | `kubectl describe pod`, the Kubernetes SA's IAM bindings |
-| Gateway not `Programmed` (Phase 3) | Certificate map or policy name is wrong | `kubectl describe gateway` |
 | `terraform apply` hangs on lock | A previous run was interrupted | `terraform force-unlock <id>` (only after confirming nothing is running) |
 | Uploads disappear | Written outside the mounted path | Check `wp-content/uploads` is the mount point |
 | Unexpected charges | A forgotten resource or toggle | Billing report grouped by SKU and label |

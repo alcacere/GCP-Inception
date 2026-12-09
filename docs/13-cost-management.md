@@ -15,7 +15,7 @@ signals a junior cloud candidate can give.
 3. **Feature flags for expensive resources** (`enable_cache`, `enable_cdn`,
    `enable_armor`, `min_instances`).
 4. **`max-instances` on Cloud Run**, a hard ceiling on scaling costs.
-5. **`make destroy`**, tested from Phase 0 onward, and **`make gke-down`** after every GKE session.
+5. **`make destroy`**, tested from Phase 0 onward.
 6. *(Optional exercise)* Budget → Pub/Sub → Cloud Run function that **disables
    billing** on the project at 100 %. It works as a real kill switch, but it stops
    everything, including deletion protection timers. Documented and tested once.
@@ -41,10 +41,7 @@ signals a junior cloud candidate can give.
 | Cloud Armor | Per policy + per rule + per request | Low–medium | Few rules. Disable the flag in dev if needed |
 | Memorystore | Capacity × hours, always on | **High** relative to everything else | Off by default |
 | Cloud Run | vCPU/memory-seconds while serving, requests | Very low at portfolio traffic (free tier) | `min-instances=0`, `max-instances=3` |
-| GKE Autopilot (Phase 3) | Cluster fee per hour (the monthly GKE free-tier credit covers one cluster), plus **CPU and memory requested by Pods, per second** | **High** if left running | `make gke-down` after every session, small requests, one cluster with two namespaces |
-| GKE Gateway and Cloud NAT (Phase 3) | Forwarding rule and NAT gateway per hour, plus data | Medium while the cluster is up | Destroyed with the cluster |
 | Cloud Build | Build minutes above the free monthly allowance (2,500 on the default pool) | Very low | Default pool and machine type, lint outside Cloud Build |
-| Cloud Deploy (Phase 3) | Per active delivery pipeline, see the pricing page | Low | One pipeline, deleted when not in use |
 | Cloud Storage, Artifact Registry | GB stored, operations, egress | Very low | Lifecycle and cleanup policies |
 | Secret Manager | Active versions + access operations | Very low | Disable/destroy old versions |
 | Cloud Logging / Monitoring | Ingestion above the free allotment | Low | Sample LB logs, exclusion filters for noisy logs |
@@ -53,7 +50,7 @@ signals a junior cloud candidate can give.
 **Key insight to document:** scale to zero only covers the compute. The load balancer and
 Cloud SQL have fixed hourly floors, so this platform is *not automatically cheaper* than
 one small VM running everything. The extra money buys less operational work: no OS
-patching, managed backups, and scaling. GKE adds Pods that are billed around the clock.
+patching, managed backups, and scaling.
 Measuring that difference honestly is part of the project. See the comparison table in
 [08](08-compute-and-containers.md).
 
@@ -63,9 +60,7 @@ Measuring that difference honestly is part of the project. See the comparison ta
 - Cloud SQL pricing: <https://cloud.google.com/sql/pricing>
 - Load balancing pricing: <https://cloud.google.com/vpc/network-pricing#lb>
 - Cloud Armor pricing: <https://cloud.google.com/armor/pricing>
-- GKE pricing: <https://cloud.google.com/kubernetes-engine/pricing>
 - Cloud Build pricing: <https://cloud.google.com/build/pricing>
-- Cloud Deploy pricing: <https://cloud.google.com/deploy/pricing>
 - Memorystore pricing: <https://cloud.google.com/memorystore/docs/redis/pricing>
 - Free tier usage limits: <https://cloud.google.com/free/docs/free-cloud-features#free-tier-usage-limits>
 

@@ -1,4 +1,4 @@
-# 10 · CI/CD: Cloud Build, Cloud Deploy, GitHub Actions
+# 10 · CI/CD: Cloud Build, GitHub Actions
 
 The original project's roadmap listed a CI pipeline with linting, image builds and a
 smoke test, plus "publish versioned images to a registry, and deploy by digest". This
@@ -31,13 +31,11 @@ GitHub (code and pull requests)
               smoke    make smoke against https://preview.${DOMAIN}
               promote  100 % of traffic to the new revision
               failure  traffic never moved → alert
-
-Phase 3:  the same digests ──► Cloud Deploy ──► GKE dev ──approval──► GKE prod
 ```
 
 **Principles**
 - **The same artifact moves forward.** Images are built once and promoted by digest,
-  never rebuilt for each environment or platform.
+  never rebuilt for each environment.
 - **Plan in pull requests, apply after merge.** Every infrastructure change is reviewed
   as a plan before it runs.
 - **Two build identities.** Pull requests can only read. Only the `main` triggers run
@@ -50,11 +48,10 @@ Phase 3:  the same digests ──► Cloud Deploy ──► GKE dev ──approv
 
 **What it is.** Google's managed CI/CD service. A build is a list of steps, each running
 in a container, defined in a YAML file. **Triggers** start builds from GitHub events.
-Cloud Build builds and deploys containers. It doesn't host them: they run on Cloud Run
-or GKE.
+Cloud Build builds and deploys containers. It doesn't host them: they run on Cloud Run.
 
 **Why here.** It runs inside the project as a service account, so no key or external
-identity is needed. It works directly with Artifact Registry and Cloud Deploy, and it is
+identity is needed. It works directly with Artifact Registry and Cloud Run, and it is
 part of the Google Cloud certifications.
 
 **How this project will implement it**
@@ -106,26 +103,6 @@ Details that matter:
 
 ---
 
-## Cloud Deploy (Phase 3)
-
-**What it is.** A managed continuous-delivery service. A **delivery pipeline** lists
-**targets** in order. A **release** is a fixed set of manifests and image digests, and it
-is **promoted** from one target to the next. It uses Skaffold to render manifests.
-
-**Why here.** Cloud Run has revisions and traffic splitting built in, so it needs no
-extra tool. On Kubernetes, Cloud Deploy provides promotion, approval and rollback.
-
-**How this project will implement it.** Cloud Build creates the release with
-`gcloud deploy releases create`, passing the digests already running on Cloud Run. The
-targets are the `dev` and `prod` namespaces of one Autopilot cluster, and `prod` needs
-approval. Rollback is `gcloud deploy targets rollback`.
-
-**References**
-- Cloud Deploy overview: <https://cloud.google.com/deploy/docs/overview>
-- Deploy to GKE: <https://cloud.google.com/deploy/docs/deploy-app-gke>
-
----
-
 ## GitHub Actions (lint only)
 
 **What it is.** GitHub's built-in CI. Here it gives fast feedback on pull requests and
@@ -152,11 +129,11 @@ Federation instead of service account keys. The earlier design is kept in
 | Shell scripts | ShellCheck | GitHub Actions | Quoting bugs, POSIX issues |
 | Dockerfiles | hadolint | GitHub Actions | Unpinned packages, root user |
 | Terraform | `fmt`, `validate`, tflint | GitHub Actions | Style, typos, invalid values |
-| IaC and Kubernetes misconfigurations | Trivy `config` | GitHub Actions | Public buckets, SQL with a public IP, privileged pods |
+| IaC misconfigurations | Trivy `config` | GitHub Actions | Public buckets, SQL with a public IP, containers running as root |
 | Committed secrets | gitleaks | GitHub Actions | Keys or passwords in a diff |
 | Image CVEs | Trivy `image` | Cloud Build | Vulnerable OS packages and libraries |
 | Provenance | Cloud Build | Cloud Build | Shows which build and commit produced an image |
-| (stretch) Admission | Binary Authorization | Cloud Run, GKE | Deploying an image Cloud Build didn't build |
+| (stretch) Admission | Binary Authorization | Cloud Run | Deploying an image Cloud Build didn't build |
 
 **References**
 - Trivy: <https://trivy.dev/latest/docs/>

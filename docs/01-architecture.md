@@ -8,8 +8,8 @@
    [runbook](12-operations-runbook.md).
 2. **Built, not pulled.** Application images come from my own Dockerfiles, are
    scanned in CI, and are deployed **by digest**, never by a mutable tag.
-3. **One process per container.** It still applies: sidecars on Cloud Run, and two
-   containers in one Pod on GKE.
+3. **One process per container.** It still applies: NGINX is the Cloud Run ingress
+   container and PHP-FPM runs as a sidecar.
 4. **A single, encrypted entry point.** Only the load balancer has a public IP. Cloud
    Run refuses direct traffic, Cloud SQL has no public IP, and there are no servers
    to SSH into.
@@ -64,29 +64,7 @@
  Cloud Logging ◄── every request log, container stdout/stderr, audit logs
 ```
 
-### Phase 3 architecture (GKE Autopilot, the second runtime)
-
-```
-Internet ──HTTPS :443──► Gateway (its own load balancer) on gke.${DOMAIN}
-                           │  same certificate, SSL policy and Cloud Armor rules
-                           ▼
-        GKE Autopilot cluster (private nodes, namespaces dev and prod)
-          Service ──► Pods × 2..4 (HPA)
-                       ├── nginx :8080 ──FastCGI 127.0.0.1:9000──► php-fpm
-                       ├── secrets as files  ◄── Secret Manager add-on
-                       └── uploads           ◄── Cloud Storage FUSE CSI driver
-                           │ private IP
-                           ▼
-        Cloud SQL (same instance, separate wordpress_gke database)
-
-Cloud Build ──same image digests──► Cloud Deploy ──► dev ──approval──► prod
-```
-
-The cluster exists only during work and demo sessions. Comparing it with Cloud Run on
-cost, deploy time, latency and operational effort is one of the main things this project
-produces. See the table in [08](08-compute-and-containers.md).
-
-## Request flow (Cloud Run)
+## Request flow
 
 ### A dynamic WordPress page
 
@@ -118,7 +96,7 @@ version of the original "static traffic is cheap" design.
 ## Planned repository layout
 
 ```
-inception-gcp/
+GCP-Inception/
 ├── Makefile                     # Single entry point (same contract as the original)
 ├── PLAN.md                      # Phases and definitions of done
 ├── infra/                       # Replaces vm/: everything that creates cloud resources
@@ -132,15 +110,11 @@ inception-gcp/
 │   │   ├── run-service/         # Cloud Run service with sidecars
 │   │   ├── static-site/         # Bucket + backend bucket + CDN
 │   │   ├── edge/                # LB, certificate, SSL policy, Cloud Armor, DNS
-│   │   ├── gke/                 # Phase 3 Autopilot cluster, node subnet, Cloud NAT
 │   │   └── observability/       # Uptime checks, alert policies, SLOs, dashboards (JSON)
 │   └── envs/
 │       ├── dev/                 # Calls the modules with dev variables + backend config
-│       ├── prod/                # Same modules, different variables (Phase 2)
-│       └── gke/                 # The cluster, with its own state so it can be destroyed alone (Phase 3)
-├── k8s/                         # Kustomize: base/ and overlays/{dev,prod} (Phase 3)
+│       └── prod/                # Same modules, different variables (Phase 2)
 ├── cloudbuild/                  # Pipelines: pr.yaml, infra.yaml, build.yaml, deploy.yaml
-├── clouddeploy/                 # Delivery pipeline and targets for GKE (Phase 3)
 ├── srcs/
 │   └── requirements/            # Same build-context-per-service layout as the original
 │       ├── nginx/               # Plain HTTP + FastCGI (no TLS: the LB terminates it)
@@ -173,5 +147,3 @@ inception-gcp/
 | Cloud SQL | VPC (private service access) | 3306 | No public IP. TLS required |
 | Memorystore (optional) | VPC | 6379 | AUTH + in-transit encryption |
 | Portfolio bucket | Load balancer (backend bucket) | — | Public read is needed for a backend bucket. Contains only public static files |
-| GKE Gateway (Phase 3) | Internet | 443 | A second public endpoint, only while the cluster exists |
-| GKE Pods (Phase 3) | Their load balancer only | 8080 | Enforced by NetworkPolicy. Nodes have no public IP |

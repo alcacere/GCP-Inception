@@ -34,9 +34,6 @@ offered**, so WordPress moves to **MySQL 8**, which it fully supports
 2. **The Cloud SQL Auth Proxy / built-in connector** (`/cloudsql/<connection-name>`
    Unix socket), which handles TLS and IAM automatically.
 
-GKE Pods (Phase 3) use the first option too. They get their own `wordpress_gke` database
-and user on the same instance, so the two platforms never write to the same tables.
-
 **Recovery objectives (to verify in the runbook):** RPO ≈ seconds with PITR,
 RTO ≈ the time to restore to a new instance, measured during the Phase 2 restore test.
 
@@ -69,7 +66,6 @@ trade storage price against access price.
 | `<project>-tfstate` | Terraform state | Versioning, public access prevention, deployer-only IAM |
 | `<project>-uploads` | WordPress media | Versioning, soft delete, public access prevention, `sa-wordpress` = `objectUser` |
 | `<project>-portfolio` | Static site behind the CDN | Public read (intentional), `Cache-Control` metadata |
-| `<project>-uploads-gke` (Phase 3) | Copy of the media for the GKE deployment | Same settings, destroyed with the cluster |
 | `<project>-migration` | One-time dump transfer | Lifecycle rule: delete after 7 days |
 
 This also covers what the **FTP server** used to do: getting files in and out of the

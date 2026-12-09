@@ -58,7 +58,7 @@ resolves to the LB IP, which is a common source of "stuck in PROVISIONING" confu
 lets the certificate be issued *before* the DNS cut-over).
 
 **How this project will implement it.** Certificate Manager with **DNS
-authorization**. The certificate covers the apex, `preview` and `gke` names. It is ready
+authorization**. The certificate covers the apex and `preview` names. It is ready
 before the site goes live, so there is no TLS gap.
 
 **What happened to the private CA?** It was right for a closed lab: it taught
@@ -134,24 +134,3 @@ enforced.
 - Cloud CDN overview: <https://cloud.google.com/cdn/docs/overview>
 - Backend buckets: <https://cloud.google.com/load-balancing/docs/backend-bucket>
 - Host a static website: <https://cloud.google.com/storage/docs/hosting-static-website>
-
----
-
-## The GKE entry point (Phase 3)
-
-**What it is.** On GKE the load balancer is created from Kubernetes objects. A `Gateway`
-of class `gke-l7-global-external-managed` creates the same kind of global Application
-Load Balancer, and policy objects attach the settings.
-
-| Setting | Cloud Run (Terraform) | GKE (Kubernetes object) |
-|---|---|---|
-| Certificate | Certificate map on the HTTPS proxy | Certificate map annotation on the `Gateway` |
-| Minimum TLS version | SSL policy on the HTTPS proxy | `GCPGatewayPolicy` pointing at the same SSL policy |
-| Cloud Armor | Policy on the backend service | `GCPBackendPolicy` pointing at an equivalent policy |
-| Health | Managed by Cloud Run | `HealthCheckPolicy` on `/health` |
-
-It is a separate load balancer with its own hourly cost, and it goes away with the cluster.
-
-**References**
-- Gateway API on GKE: <https://cloud.google.com/kubernetes-engine/docs/concepts/gateway-api>
-- Configure Gateway resources with policies: <https://cloud.google.com/kubernetes-engine/docs/how-to/configure-gateway-resources>

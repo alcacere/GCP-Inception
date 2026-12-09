@@ -13,7 +13,7 @@ Cloud Platform. It is built as a cloud engineering portfolio project.*
 Original Inception (local)                 Inception on GCP (target)
 ──────────────────────────                 ─────────────────────────
 Packer + Vagrant + VirtualBox      ──►     Terraform (no VMs to build or patch)
-Docker Compose on one VM           ──►     Cloud Run, then the same images on GKE Autopilot
+Docker Compose on one VM           ──►     Cloud Run (NGINX + PHP-FPM sidecar)
 NGINX + private CA                 ──►     External Application LB + Google-managed TLS
                                            + Cloud Armor (NGINX kept as a sidecar)
 MariaDB container                  ──►     Cloud SQL for MySQL (private IP only)
@@ -23,7 +23,7 @@ vsftpd                             ──►     Cloud Storage (removed as a ser
 Static site (darkhttpd)            ──►     Cloud Storage bucket + Cloud CDN
 Prometheus + Blackbox              ──►     Cloud Monitoring + Cloud Logging: uptime checks,
                                            alerts, SLOs, dashboards as code
-make                               ──►     make + Cloud Build + Cloud Deploy
+make                               ──►     make + Cloud Build
                                            (GitHub Actions for linting only)
 ```
 
@@ -54,7 +54,5 @@ make build       # build images locally
 make push        # push images to Artifact Registry
 make deploy      # deploy the images by digest
 make smoke       # run the end-to-end verification checks
-make gke-up      # create the GKE cluster for a work or demo session (Phase 3)
-make gke-down    # destroy the cluster and its load balancer
 make destroy     # tear everything down (the cost safety net)
 ```

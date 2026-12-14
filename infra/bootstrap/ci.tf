@@ -1,8 +1,56 @@
 resource "google_service_account" "sa_build_plan" {
-	account_id = "sa-build-plan"
+  account_id   = "sa-build-plan"
+  display_name = "sa-build-plan"
 }
 
 resource "google_service_account" "sa_build_deploy" {
-	account_id = "sa-build-deploy"
+  account_id   = "sa-build-deploy"
+  display_name = "sa-build-deploy"
 }
 
+resource "google_project_iam_member" "deploy_roles" {
+  for_each = toset([
+    "roles/logging.logWriter",
+    "roles/run.admin",
+    "roles/compute.networkAdmin",
+    "roles/cloudsql.admin",
+    "roles/secretmanager.admin",
+    "roles/dns.admin",
+    "roles/certificatemanager.owner",
+    "roles/monitoring.admin",
+    "roles/iam.serviceAccountAdmin",
+    "roles/resourcemanager.projectIamAdmin"
+  ])
+  project = var.project_id
+  role    = each.key
+  member  = "serviceAccount:${google_service_account.sa_build_deploy.email}"
+}
+
+resource "google_storage_bucket_iam_member" "plan_state_render" {
+  bucket = google_storage_bucket.tfstate.name
+  role   = "roles/storage.objectViewer"
+  member = "serviceAccount:${google_service_account.sa_build_plan.email}"
+}
+
+resource "google_storage_bucket_iam_member" "deploy_state_admin" {
+  bucket = google_storage_bucket.tfstate.name
+  role   = "roles/storage.objectAdmin"
+  member = "serviceAccount:${google_service_account.sa_build_deploy.email}"
+}
+
+resource "google_artifact_registry_repository_iam_member" "deploy_registry_writer" {
+  location   = google_artifact_registry_repository.inception.location
+  repository = google_artifact_registry_repository.inception.name
+  role       = "roles/artifactregistry.writer"
+  member     = "serviceAccount:${google_service_account.sa_build_deploy.email}"
+}
+
+resource "google_project_iam_member" "plan_roles" {
+  for_each = toset([
+    "roles/viewer",
+    "roles/logging.logWriter"
+  ])
+  project = var.project_id
+  role    = each.key
+  member  = "serviceAccount:${google_service_account.sa_build_plan.email}"
+}

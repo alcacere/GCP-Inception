@@ -54,3 +54,27 @@ resource "google_project_iam_member" "plan_roles" {
   role    = each.key
   member  = "serviceAccount:${google_service_account.sa_build_plan.email}"
 }
+
+data "google_project" "current" {
+
+}
+
+resource "google_project_iam_member" "cloud_build_secret_admin" {
+  project = var.project_id
+  role    = "roles/secretmanager.admin"
+  member  = "serviceAccount:service-${data.google_project.current.number}@gcp-sa-cloudbuild.iam.gserviceaccount.com"
+}
+
+resource "google_cloudbuild_trigger" "builder_trigger" {
+  name            = "pr-plan"
+  location        = var.region
+  service_account = google_service_account.sa_build_plan.id
+  filename        = "cloudbuild/pr.yaml"
+  repository_event_config {
+    repository = "projects/${var.project_id}/locations/${var.region}/connections/github/repositories/GCP-Inception"
+    pull_request {
+      branch          = "^main$"
+      comment_control = "COMMENTS_ENABLED_FOR_EXTERNAL_CONTRIBUTORS_ONLY"
+    }
+  }
+}

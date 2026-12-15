@@ -1,5 +1,9 @@
 terraform {
   required_version = ">= 1.10"
+  backend "gcs" {
+    bucket = "gcs-inception-dev-alcacere-tfstate"
+    prefix = "bootstrap"
+  }
 
   required_providers {
     google = {

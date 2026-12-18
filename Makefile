@@ -1,3 +1,5 @@
+.PHONY: bootstrap lint
+
 ENV ?= dev
 
 bootstrap:

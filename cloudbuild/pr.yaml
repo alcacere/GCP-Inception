@@ -1,0 +1,12 @@
+steps:
+  - id: terraform-plan-bootstrap
+    name: hashicorp/terraform:1.10
+    entrypoint: sh
+    args:
+    - -c
+    - |
+      terraform -chdir=infra/bootstrap init -input=false -no-color
+      terraform -chdir=infra/bootstrap plan -input=false -lock=false -no-color -var="project_id=$PROJECT_ID"
+
+options:
+  logging: CLOUD_LOGGING_ONLY

@@ -48,7 +48,8 @@ resource "google_artifact_registry_repository_iam_member" "deploy_registry_write
 resource "google_project_iam_member" "plan_roles" {
   for_each = toset([
     "roles/viewer",
-    "roles/logging.logWriter"
+    "roles/logging.logWriter",
+	"roles/iam.securityReviewer",
   ])
   project = var.project_id
   role    = each.key

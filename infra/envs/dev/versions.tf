@@ -1,8 +1,8 @@
 terraform {
   required_version = ">= 1.10"
   backend "gcs" {
-	bucket = "gcp-inception-dev-alcacere-tfstate"
-	prefix = "envs/dev"
+    bucket = "gcp-inception-dev-alcacere-tfstate"
+    prefix = "envs/dev"
   }
   required_providers {
     google = {

@@ -17,7 +17,7 @@ resource "google_compute_global_address" "psa_range" {
   address_type = "INTERNAL"
   address = var.psa_address
   prefix_length = var.psa_prefix_length
-  network = google_compute_network.vpc.network.id
+  network = google_compute_network.vpc.id
 }
 
 resource "google_service_networking_connection" "psa" {

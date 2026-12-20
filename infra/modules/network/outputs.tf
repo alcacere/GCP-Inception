@@ -7,7 +7,7 @@ output "vpc_name" {
 }
 
 output "run_egress_subnet_id" {
-  value = google_compute_subnetwork.run_egress_subnet.id
+  value = google_compute_subnetwork.run_egress.id
 }
 
 output "private_vpc_connection" {

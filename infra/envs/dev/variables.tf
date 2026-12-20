@@ -9,13 +9,13 @@ variable "region" {
 	default = "europe-west1"
 }
 
-variable "dev" {
+variable "env" {
 	description = "env"
 	type = string
 	default = "dev"
 
 	validation {
-		condition = contrains(["dev", "prod"], var.env)
+		condition = contains(["dev", "prod"], var.env)
 		error_message = "env must be either \"dev\" or \"prod\"."
 	}
 }

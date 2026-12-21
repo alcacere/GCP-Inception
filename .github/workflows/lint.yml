@@ -28,7 +28,8 @@ jobs:
         
       - name: Terraform fmt & validate
         run: |
-          for dir infra/bootstrap infra/envs/dev; do
+          terraform fmt -check -recursive
+          for dir in infra/bootstrap infra/envs/dev; do
             terraform -chdir="$dir" init -backend=false
             terraform -chdir="$dir" validate
           done
@@ -40,7 +41,7 @@ jobs:
       - name: Run TFLint
         run: |
           for dir in infra/bootstrap infra/envs/dev; do
-            tflint --chdir="$dir"
+            tflint --chdir="$dir --recursive"
           done
 
       #scan IaC configs for security missconfiguration

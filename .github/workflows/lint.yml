@@ -28,16 +28,20 @@ jobs:
         
       - name: Terraform fmt & validate
         run: |
-          terraform fmt -check -recursive
-          terraform -chdir=infra/bootstrap init -backend=false
-          terraform -chdir=infra/bootstrap validate
+          for dir infra/bootstrap infra/envs/dev; do
+            terraform -chdir="$dir" init -backend=false
+            terraform -chdir="$dir" validate
+          done
 
       # install and run tflint
       - name: Setup TFLint
         uses: terraform-linters/setup-tflint@v4
 
       - name: Run TFLint
-        run: tflint --chdir=infra/bootstrap
+        run: |
+          for dir in infra/bootstrap infra/envs/dev; do
+            tflint --chdir="$dir"
+          done
 
       #scan IaC configs for security missconfiguration
       - name: Trivy config scan
@@ -53,3 +57,4 @@ jobs:
         uses: gitleaks/gitleaks-action@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+

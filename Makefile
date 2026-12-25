@@ -23,3 +23,6 @@ apply:
 
 destroy:
 	terraform -chdir=infra/envs/$(ENV) destroy
+
+secrets:
+	./srcs/requirements/tools/seed-secrets.sh

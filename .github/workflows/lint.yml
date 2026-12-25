@@ -41,7 +41,7 @@ jobs:
       - name: Run TFLint
         run: |
           for dir in infra/bootstrap infra/envs/dev; do
-            tflint --chdir="$dir --recursive"
+            tflint --chdir="$dir" --recursive
           done
 
       #scan IaC configs for security missconfiguration
